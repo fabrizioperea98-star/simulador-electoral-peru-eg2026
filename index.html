@@ -1,0 +1,5785 @@
+<!DOCTYPE html>
+<!-- saved from url=(0149)file:///Users/fabriziopg98/Downloads/Simulador%20electoral%20de%20las%20Elecciones%20Generales%202026%20%E2%80%93%20C%C3%A1mara%20de%20Diputados.html -->
+<html lang="es"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  SIMULADOR ELECTORAL. Un sistema electoral como algoritmo: los votos de unas elecciones reales, repartidos con
+  otras circunscripciones, otra barrera u otra fórmula.
+  PARA ADAPTARLO A OTRAS ELECCIONES (por ejemplo, a las últimas de otro país): cambia solo los bloques CONFIG y
+  DATOS, que están al principio de los scripts del final y explican su formato, y esta etiqueta <title>.
+-->
+<title>Simulador electoral de las Elecciones Generales 2026 – Cámara de Diputados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com/">
+<link rel="preconnect" href="https://fonts.gstatic.com/" crossorigin="">
+<link rel="stylesheet" href="./SIMULADOR ELECTORAL PERU_files/css2">
+<style>
+/* Mesa electoral: a la izquierda, el algoritmo (sus mandos y su pseudocódigo); a la derecha, el parlamento que sale
+   y la calculadora de mayorías; debajo, a todo lo ancho, la hoja de reparto de una circunscripción. */
+:root {
+  --fondo: #f3f4f2;          /* plano de la página: gris papel */
+  --superficie: #ffffff;     /* paneles */
+  --tinta: #15171b;
+  --tinta-2: #4a4f58;
+  --tenue: #6f7580;
+  --linea: #dadde2;
+  --rejilla: #e9ebee;
+  --acento: #9e1b32;         /* el rojo de los escaños del hemiciclo */
+  --acento-tinta: #ffffff;
+  --acento-suave: #f7e3e7;
+  --barra-sim: #23272e;      /* escaños con el algoritmo elegido */
+  --barra-real: #c5cad1;     /* escaños proclamados */
+  --bien: #0b6e1c;
+  --bien-suave: #e2f2e4;
+  --falta: #8a4f00;
+  --falta-suave: #f9eedb;
+  --f-titulo: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-texto: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --f-cifra: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radio: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fondo: #0f1114; --superficie: #181b1f; --tinta: #eceef1; --tinta-2: #b4bac4; --tenue: #8d939d;
+    --linea: #2c3137; --rejilla: #24282d; --acento: #e8657a; --acento-tinta: #15171b; --acento-suave: #3a1d24;
+    --barra-sim: #e9ecf0; --barra-real: #4b515a; --bien: #57c46a; --bien-suave: #16301c; --falta: #e3a647;
+    --falta-suave: #33280f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --fondo: #0f1114; --superficie: #181b1f; --tinta: #eceef1; --tinta-2: #b4bac4; --tenue: #8d939d;
+  --linea: #2c3137; --rejilla: #24282d; --acento: #e8657a; --acento-tinta: #15171b; --acento-suave: #3a1d24;
+  --barra-sim: #e9ecf0; --barra-real: #4b515a; --bien: #57c46a; --bien-suave: #16301c; --falta: #e3a647;
+  --falta-suave: #33280f; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 15px/1.5 var(--f-texto); }
+.pagina { max-width: 1220px; margin: 0 auto; padding-inline: 16px; padding-block: 28px 44px; }
+@media (min-width: 760px) { .pagina { padding-inline: 28px; } }
+
+h1, h2, h3 { font-family: var(--f-titulo); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.6rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.2rem; font-weight: 700; }
+h3 { font-size: 0.95rem; font-weight: 600; }
+p { margin: 0; }
+.antetitulo, .etiqueta {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tenue);
+}
+.cabecera { display: grid; gap: 8px; margin-bottom: 22px; max-width: 64ch; }
+.entradilla { color: var(--tinta-2); font-size: 1.02rem; }
+.cifra { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--f-cifra); }
+
+.rejilla { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1000px) {
+  .rejilla { grid-template-columns: 350px minmax(0, 1fr); grid-template-areas: "alg der" "esc esc"; align-items: start; }
+  .algoritmo { grid-area: alg; } .derecha { grid-area: der; } .escrutinio { grid-area: esc; }
+}
+.panel {
+  background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--radio);
+  padding: 20px; display: grid; gap: 16px; min-width: 0;
+}
+.derecha { display: grid; gap: 16px; min-width: 0; }
+.panel > header { display: grid; gap: 4px; }
+.nota { color: var(--tenue); font-size: 0.82rem; }
+
+/* Mandos */
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+legend { padding: 0; margin-bottom: 6px; }
+.opcion { position: relative; display: block; }
+.opcion input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.opcion span {
+  display: grid; grid-template-columns: 16px 1fr; column-gap: 10px; align-items: start;
+  padding: 8px 10px; border: 1px solid var(--linea); border-radius: 8px; cursor: pointer;
+}
+.opcion span::before {
+  content: ""; width: 14px; height: 14px; margin-top: 3px; border-radius: 50%;
+  border: 1.5px solid var(--tenue); background: var(--superficie); grid-row: span 2;
+}
+.opcion b { font-weight: 600; }
+.opcion small { color: var(--tenue); font-size: 0.8rem; grid-column: 2; }
+.opcion input:checked + span { border-color: var(--acento); background: var(--acento-suave); }
+.opcion input:checked + span::before { border-color: var(--acento); background: radial-gradient(var(--acento) 0 4px, var(--superficie) 4.5px); }
+.opcion input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: 2px; }
+.opcion:hover span { border-color: var(--tenue); }
+
+.barrera { display: grid; gap: 6px; }
+.barrera .fila { display: flex; align-items: center; gap: 12px; }
+.barrera input { flex: 1; min-width: 0; accent-color: var(--acento); }
+.barrera output { font: 600 1.1rem var(--f-titulo); min-width: 4.2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.valla-control { display: grid; grid-template-columns: 18px 1fr; gap: 9px; align-items: start; padding: 10px; border: 1px solid var(--linea); border-radius: 8px; }
+.valla-control input { margin: 3px 0 0; accent-color: var(--acento); }
+.valla-control span { display: grid; gap: 2px; }
+.valla-control small { color: var(--tenue); font-size: 0.8rem; }
+.valla-intro { color: var(--tinta-2); font-size: 0.9rem; }
+.valla-metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 10px; }
+.valla-stat { background: var(--fondo); border-radius: 8px; padding: 10px; display: grid; gap: 2px; }
+.valla-stat b { font: 700 1.25rem/1.2 var(--f-titulo); font-variant-numeric: tabular-nums; }
+.valla-stat span { color: var(--tenue); font-size: 0.76rem; }
+.valla-alerta { border-left: 3px solid var(--acento); padding: 8px 10px; background: var(--acento-suave); border-radius: 0 6px 6px 0; font-size: 0.88rem; }
+.valla-ok { color: var(--bien); font-weight: 600; }
+.valla-no { color: var(--falta); }
+.valla-detalle { max-height: 28rem; overflow: auto; }
+button {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 8px 12px;
+  border: 1px solid var(--linea); background: var(--superficie); color: var(--tinta);
+}
+button:hover { border-color: var(--tenue); }
+button:focus-visible, select:focus-visible, .fila-grafico:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.boton-real { justify-self: start; }
+
+.pseudocodigo { background: var(--fondo); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; }
+.pseudocodigo p, .pseudocodigo li { font-size: 0.88rem; }
+.pseudocodigo ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 4px; }
+.pseudocodigo li::marker { font-family: var(--f-cifra); color: var(--acento); font-weight: 500; }
+.pseudocodigo .es { color: var(--tinta-2); }
+.pseudocodigo code { font-family: var(--f-cifra); font-size: 0.85em; background: var(--superficie); border-radius: 4px; padding: 0 4px; }
+
+/* Cifras */
+.cifras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 640px) { .cifras { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.cifra-caja { border-top: 1px solid var(--linea); padding-top: 10px; display: grid; gap: 2px; align-content: start; }
+.cifra-caja .valor { font: 700 1.9rem/1.1 var(--f-titulo); }
+.cifra-caja .sub { color: var(--tenue); font-size: 0.8rem; }
+
+/* Gráfico de barras: real (ancha, clara), algoritmo (estrecha, oscura) y reparto exacto (marca roja). */
+.grafico { margin: 0; display: grid; gap: 10px; position: relative; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8rem; color: var(--tinta-2); }
+.leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.clave-sim { width: 16px; height: 6px; border-radius: 0 3px 3px 0; background: var(--barra-sim); }
+.clave-real { width: 16px; height: 12px; border-radius: 0 4px 4px 0; background: var(--barra-real); }
+.clave-exacto { width: 2px; height: 14px; background: var(--acento); }
+.filas { display: grid; }
+.fila-grafico, .eje {
+  display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) 5.4rem; align-items: center; column-gap: 10px;
+}
+@media (min-width: 640px) { .fila-grafico, .eje { grid-template-columns: 7rem minmax(0, 1fr) 6rem; } }
+.fila-grafico { padding-block: 5px; border-radius: 6px; cursor: default; }
+.fila-grafico:hover, .fila-grafico:focus-visible { background: var(--fondo); }
+.fila-grafico .nombre { font-weight: 600; font-size: 0.9rem; overflow-wrap: anywhere; }
+.pista {
+  position: relative; height: 20px;
+  background-image: linear-gradient(to right, var(--rejilla) 1px, transparent 1px);
+  background-size: var(--paso, 25%) 100%;
+}
+.pista .real, .pista .sim, .pista .exacto { position: absolute; left: 0; }
+.pista .real { top: 3px; height: 14px; border-radius: 0 4px 4px 0; background: var(--barra-real); }
+.pista .sim { top: 7px; height: 6px; border-radius: 0 3px 3px 0; background: var(--barra-sim); }
+.pista .exacto { top: 0; width: 2px; height: 20px; background: var(--acento); }
+@media (prefers-reduced-motion: no-preference) { .pista .real, .pista .sim { transition: width 220ms ease-out; } .pista .exacto { transition: left 220ms ease-out; } }
+.valor-fila { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.valor-fila b { font-size: 1rem; }
+.valor-fila .dif { color: var(--tinta-2); font-size: 0.82rem; margin-left: 6px; }
+.eje { color: var(--tenue); font-size: 0.72rem; }
+.eje .marcas { position: relative; height: 1rem; }
+.eje .marcas span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.eje .marcas span:first-child { transform: none; }
+.burbuja {
+  position: absolute; z-index: 2; pointer-events: none; background: var(--superficie); color: var(--tinta);
+  border: 1px solid var(--linea); border-radius: 8px; padding: 8px 10px; font-size: 0.8rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); display: grid; gap: 2px; min-width: 12rem;
+}
+.burbuja b { font-size: 0.85rem; }
+.burbuja .linea-b { display: flex; justify-content: space-between; gap: 14px; }
+.burbuja .linea-b strong { font-variant-numeric: tabular-nums; }
+
+details summary { cursor: pointer; font-weight: 600; color: var(--tinta-2); }
+.tabla-envoltura { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--rejilla); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+thead th { color: var(--tenue); font-weight: 600; font-size: 0.75rem; border-bottom-color: var(--linea); }
+td.mas { color: var(--bien); font-weight: 600; }
+td.menos { color: var(--acento); font-weight: 600; }
+
+/* Mayorías */
+.atajos { display: flex; flex-wrap: wrap; gap: 8px; }
+.atajos button { font-size: 0.85rem; padding: 6px 10px; }
+.atajos button[aria-pressed="true"] { border-color: var(--acento); background: var(--acento-suave); }
+.socios { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 6px; }
+.socio { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--linea); border-radius: 8px; cursor: pointer; font-size: 0.88rem; }
+.socio input { accent-color: var(--acento); margin: 0; }
+.socio .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+.medidor { position: relative; height: 14px; border-radius: 7px; background: var(--rejilla); overflow: hidden; }
+.medidor .relleno { position: absolute; inset: 0 auto 0 0; background: var(--barra-sim); border-radius: 0 7px 7px 0; }
+.medidor-envoltura { position: relative; padding-top: 20px; }
+.medidor-envoltura .umbral { position: absolute; top: 0; bottom: -4px; width: 2px; background: var(--acento); }
+.medidor-envoltura .umbral span { position: absolute; top: -2px; left: 6px; font-size: 0.72rem; color: var(--tinta-2); white-space: nowrap; }
+.comprobacion { font-size: 0.85rem; font-weight: 600; padding: 6px 10px; border-radius: 8px; justify-self: start; }
+.comprobacion.si { color: var(--bien); background: var(--bien-suave); }
+.comprobacion.no { color: var(--falta); background: var(--falta-suave); }
+.estado { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding: 6px 10px; border-radius: 8px; justify-self: start; }
+.estado.si { color: var(--bien); background: var(--bien-suave); }
+.estado.no { color: var(--falta); background: var(--falta-suave); }
+
+/* Hoja de reparto */
+.selector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--linea); background: var(--superficie); color: var(--tinta); max-width: 100%; }
+.hoja { display: grid; gap: 16px; }
+@media (min-width: 1000px) { .hoja { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; } }
+.hoja > div { display: grid; gap: 10px; min-width: 0; }
+.matriz td, .matriz th { font-family: var(--f-cifra); font-size: 0.8rem; }
+.matriz th:first-child, .matriz td:first-child { font-family: var(--f-texto); font-size: 0.85rem; position: sticky; left: 0; background: var(--superficie); }
+.matriz td.gana { background: var(--acento-suave); font-weight: 600; }
+.matriz td.gana sup { color: var(--acento); font-size: 0.68rem; margin-left: 3px; font-weight: 600; }
+.matriz td.fuera { box-shadow: inset 0 0 0 1.5px var(--tenue); }
+.resumen-reparto { font-size: 0.9rem; color: var(--tinta-2); }
+.resumen-reparto strong { color: var(--tinta); }
+.no-entra td { color: var(--tenue); }
+
+.pie { margin-top: 22px; display: grid; gap: 6px; color: var(--tenue); font-size: 0.8rem; max-width: 90ch; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header class="cabecera">
+    <p class="antetitulo" id="antetitulo">Elecciones Generales 2026 · Cámara de Diputados</p>
+    <h1 id="titulo-pagina">Simulador electoral de las Elecciones Generales 2026 – Cámara de Diputados</h1>
+    <p class="entradilla">Un sistema electoral es un algoritmo: recibe los votos y devuelve escaños. Aquí los votos son siempre los oficiales. Cambia las circunscripciones, la barrera o la fórmula y mira qué parlamento sale.</p>
+  </header>
+
+  <main class="rejilla">
+    <section class="panel algoritmo" aria-labelledby="t-algoritmo">
+      <header>
+        <p class="etiqueta">Los parámetros</p>
+        <h2 id="t-algoritmo">El algoritmo</h2>
+      </header>
+
+      <fieldset id="campo-modo"><label class="opcion"><input type="radio" name="modo" id="modo-base" value="base"><span><b>Circunscripciones electorales</b><small>El sistema real: 27 circunscripciones electorales de la Cámara de Diputados</small></span></label><label class="opcion"><input type="radio" name="modo" id="modo-unica" value="unica"><span><b>Circunscripción única nacional</b><small>Los votos de las 27 circunscripciones se agregan y los 130 escaños se reparten en una sola circunscripción nacional</small></span></label></fieldset>
+
+      <fieldset id="campo-formula">
+        <legend class="etiqueta">Fórmula</legend>
+        <label class="opcion"><input type="radio" name="formula" id="formula-dhondt" value="dhondt"><span><b>D'Hondt</b><small>Divisores 1, 2, 3, 4…</small></span></label>
+        <label class="opcion"><input type="radio" name="formula" id="formula-sainte_lague" value="sainte_lague"><span><b>Sainte-Laguë</b><small>Divisores 1, 3, 5, 7…</small></span></label>
+        <label class="opcion"><input type="radio" name="formula" id="formula-hare" value="hare"><span><b>Hare</b><small>Cuota votos ÷ escaños y restos mayores</small></span></label>
+        <label class="opcion"><input type="radio" name="formula" id="formula-droop" value="droop"><span><b>Droop</b><small>Cuota votos ÷ (escaños + 1), más uno, y restos mayores</small></span></label>
+        <label class="opcion"><input type="radio" name="formula" id="formula-mayoritaria" value="mayoritaria"><span><b>Mayoritaria</b><small>La candidatura más votada se lleva todos los escaños</small></span></label>
+      </fieldset>
+
+      <label class="valla-control" for="valla-peru">
+        <input type="checkbox" id="valla-peru" checked="">
+        <span><b>Valla peruana oficial</b><small>5 % nacional y al menos 7 escaños preliminares</small></span>
+      </label>
+
+      <div class="barrera">
+        <label class="etiqueta" for="barrera">Barrera local hipotética</label>
+        <div class="fila">
+          <input type="range" id="barrera" min="0" max="15" step="0.5" value="3" aria-describedby="nota-barrera">
+          <output id="barrera-valor" for="barrera">0&nbsp;%</output>
+        </div>
+        <p class="nota" id="nota-barrera">La valla legal peruana se aplica a nivel nacional: exige al menos 5&nbsp;% de votos válidos y 7 diputados en la asignación preliminar. El control de barrera local sirve para explorar otro escenario y se puede combinar con la valla nacional.</p>
+      </div>
+
+      <button type="button" class="boton-real" id="boton-real">Volver al sistema real</button>
+
+      <div class="pseudocodigo" aria-live="polite">
+        <h3>Así funciona el algoritmo elegido</h3>
+        <p class="es" id="pseudo-entrada">Entrada: los votos de cada candidatura en cada una de las 27 circunscripciones (las 27 circunscripciones electorales). M son los escaños de cada una: de 2 a 32.</p>
+        <ol id="pseudo-pasos"><li>Aplica primero la valla nacional: al menos el 5 % de los votos válidos y 7 escaños en el reparto preliminar; en este escenario la superan 6 de 37 organizaciones.</li><li>Sin barrera local adicional.</li><li>Divide los votos de cada candidatura entre 1, 2, 3… hasta M.</li><li>Ordena todos los cocientes de mayor a menor.</li><li>Da un escaño a cada uno de los M cocientes más altos.</li></ol>
+        <p class="es" id="pseudo-salida">Salida: los escaños de cada candidatura en cada circunscripción, sumados para todo el país.</p>
+      </div>
+    </section>
+
+    <div class="derecha">
+    <section class="panel resultado" aria-labelledby="t-resultado">
+      <header>
+        <p class="etiqueta" id="resultado-etiqueta">Sistema real: circunscripciones, D'Hondt, valla peruana (5 % nacional y 7 escaños preliminares) y sin barrera local adicional</p>
+        <h2 id="t-resultado">La Cámara de Diputados que sale</h2>
+      </header>
+      <p class="comprobacion si" id="comprobacion">✓ Con las reglas reales salen los escaños oficiales de las 27 circunscripciones.</p>
+      <div class="cifras" id="cifras"><div class="cifra-caja"><span class="etiqueta">Cambian de manos</span><span class="valor">0</span><span class="sub">Escaños, respecto al resultado real</span></div><div class="cifra-caja"><span class="etiqueta">Desproporcionalidad</span><span class="valor">17,0</span><span class="sub">Índice de Gallagher; real 17,0; 0 es el reparto exacto</span></div><div class="cifra-caja"><span class="etiqueta">Partidos efectivos</span><span class="valor">4,76</span><span class="sub">En escaños; real 4,76; en votos 12,68</span></div><div class="cifra-caja"><span class="etiqueta">Partidos con escaño</span><span class="valor">6</span><span class="sub">Real 6</span></div></div>
+      <figure class="grafico" id="grafico" aria-describedby="grafico-pie">
+        <div class="leyenda" aria-hidden="true">
+          <span><i class="clave-sim"></i>Con este algoritmo</span>
+          <span><i class="clave-real"></i>Resultado real</span>
+          <span><i class="clave-exacto"></i>Reparto exacto según los votos</span>
+        </div>
+        <div class="filas" id="filas" role="list"><div class="fila-grafico" tabindex="0" role="listitem" aria-label="FP: 41 escaños con este algoritmo, 41 reales, 19,1 en el reparto exacto"><span class="nombre">FP</span><div class="pista" style="--paso: 20%;"><i class="real" style="width: 82%;"></i><i class="sim" style="width: 82%;"></i><i class="exacto" style="left: calc(38.1065% - 1px);"></i></div><span class="valor-fila"><b>41</b></span></div><div class="fila-grafico" tabindex="0" role="listitem" aria-label="RP: 15 escaños con este algoritmo, 15 reales, 14,4 en el reparto exacto"><span class="nombre">RP</span><div class="pista" style="--paso: 20%;"><i class="real" style="width: 30%;"></i><i class="sim" style="width: 30%;"></i><i class="exacto" style="left: calc(28.7105% - 1px);"></i></div><span class="valor-fila"><b>15</b></span></div><div class="fila-grafico" tabindex="0" role="listitem" aria-label="JP: 32 escaños con este algoritmo, 32 reales, 14,0 en el reparto exacto"><span class="nombre">JP</span><div class="pista" style="--paso: 20%;"><i class="real" style="width: 64%;"></i><i class="sim" style="width: 64%;"></i><i class="exacto" style="left: calc(27.9914% - 1px);"></i></div><span class="valor-fila"><b>32</b></span></div><div class="fila-grafico" tabindex="0" role="listitem" aria-label="PBG: 18 escaños con este algoritmo, 18 reales, 13,6 en el reparto exacto"><span class="nombre">PBG</span><div class="pista" style="--paso: 20%;"><i class="real" style="width: 36%;"></i><i class="sim" style="width: 36%;"></i><i class="exacto" style="left: calc(27.2139% - 1px);"></i></div><span class="valor-fila"><b>18</b></span></div><div class="fila-grafico" tabindex="0" role="listitem" aria-label="AN: 10 escaños con este algoritmo, 10 reales, 11,0 en el reparto exacto"><span class="nombre">AN</span><div class="pista" style="--paso: 20%;"><i class="real" style="width: 20%;"></i><i class="sim" style="width: 20%;"></i><i class="exacto" style="left: calc(22.0696% - 1px);"></i></div><span class="valor-fila"><b>10</b></span></div><div class="fila-grafico" tabindex="0" role="listitem" aria-label="PCO: 14 escaños con este algoritmo, 14 reales, 10,8 en el reparto exacto"><span class="nombre">PCO</span><div class="pista" style="--paso: 20%;"><i class="real" style="width: 28%;"></i><i class="sim" style="width: 28%;"></i><i class="exacto" style="left: calc(21.6249% - 1px);"></i></div><span class="valor-fila"><b>14</b></span></div></div>
+        <div class="eje" aria-hidden="true"><span></span><div class="marcas" id="marcas"><span style="left: 0%;">0</span><span style="left: 20%;">10</span><span style="left: 40%;">20</span><span style="left: 60%;">30</span><span style="left: 80%;">40</span><span style="left: 100%; transform: translateX(-100%);">50</span></div><span></span></div>
+        <figcaption class="nota" id="grafico-pie">Escaños por partido. La marca roja es el reparto exacto: el porcentaje de votos de cada partido aplicado a los 130 escaños. Los partidos sin escaño en ninguno de los dos repartos no aparecen; están en la tabla.</figcaption>
+        <div class="burbuja" id="burbuja" style="left: 90px; top: 70px;" hidden=""><b>PARTIDO CÍVICO OBRAS</b><span class="linea-b"><span>Con este algoritmo</span><strong>14</strong></span><span class="linea-b"><span>Resultado real</span><strong>14</strong></span><span class="linea-b"><span>Reparto exacto</span><strong>10,8</strong></span><span class="linea-b"><span>Votos</span><strong>8,32&nbsp;%</strong></span></div>
+      </figure>
+      <details>
+        <summary>Tabla completa</summary>
+        <div class="tabla-envoltura"><table id="tabla"><thead><tr><th scope="col">Partido</th><th scope="col">Votos</th><th scope="col">% votos</th><th scope="col">Exacto</th><th scope="col">Real</th><th scope="col">Con este algoritmo</th><th scope="col">Diferencia</th></tr></thead><tbody><tr><td title="FUERZA POPULAR">FP</td><td>2.114.421</td><td>14,66&nbsp;%</td><td>19,1</td><td>41</td><td>41</td><td class=""></td></tr><tr><td title="RENOVACIÓN POPULAR">RP</td><td>1.593.063</td><td>11,04&nbsp;%</td><td>14,4</td><td>15</td><td>15</td><td class=""></td></tr><tr><td title="JUNTOS POR EL PERÚ">JP</td><td>1.553.161</td><td>10,77&nbsp;%</td><td>14,0</td><td>32</td><td>32</td><td class=""></td></tr><tr><td title="PARTIDO DEL BUEN GOBIERNO">PBG</td><td>1.510.020</td><td>10,47&nbsp;%</td><td>13,6</td><td>18</td><td>18</td><td class=""></td></tr><tr><td title="AHORA NACIÓN - AN">AN</td><td>1.224.582</td><td>8,49&nbsp;%</td><td>11,0</td><td>10</td><td>10</td><td class=""></td></tr><tr><td title="PARTIDO CÍVICO OBRAS">PCO</td><td>1.199.906</td><td>8,32&nbsp;%</td><td>10,8</td><td>14</td><td>14</td><td class=""></td></tr><tr><td title="PARTIDO PAÍS PARA TODOS">PAÍS</td><td>838.920</td><td>5,82&nbsp;%</td><td>7,6</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PRIMERO LA GENTE – COMUNIDAD, ECOLOGÍA, LIBERTAD Y PROGRESO">PRIMERO LA GENTE</td><td>434.750</td><td>3,01&nbsp;%</td><td>3,9</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="ALIANZA PARA EL PROGRESO">APP</td><td>401.470</td><td>2,78&nbsp;%</td><td>3,6</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PODEMOS PERÚ">PODEMOS</td><td>379.818</td><td>2,63&nbsp;%</td><td>3,4</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO DEMOCRÁTICO SOMOS PERÚ">SOMOS</td><td>308.221</td><td>2,14&nbsp;%</td><td>2,8</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="FRENTE POPULAR AGRÍCOLA FÍA DEL PERÚ">FREPAP</td><td>272.762</td><td>1,89&nbsp;%</td><td>2,5</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO APRISTA PERUANO">APRA</td><td>268.804</td><td>1,86&nbsp;%</td><td>2,4</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO SICREO">SICREO</td><td>244.784</td><td>1,70&nbsp;%</td><td>2,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO FRENTE DE LA ESPERANZA 2021">ESPERANZA</td><td>241.277</td><td>1,67&nbsp;%</td><td>2,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO POLÍTICO PERÚ PRIMERO">PERÚ PRIMERO</td><td>197.520</td><td>1,37&nbsp;%</td><td>1,8</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO POLÍTICO COOPERACIÓN POPULAR">COOPERACIÓN</td><td>163.734</td><td>1,13&nbsp;%</td><td>1,5</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="ALIANZA ELECTORAL VENCEREMOS">VENCEREMOS</td><td>162.493</td><td>1,13&nbsp;%</td><td>1,5</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO POLÍTICO NACIONAL PERÚ LIBRE">PERÚ LIBRE</td><td>138.138</td><td>0,96&nbsp;%</td><td>1,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PROGRESEMOS">PROGRESEMOS</td><td>134.051</td><td>0,93&nbsp;%</td><td>1,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="UN CAMINO DIFERENTE">UN CAMINO</td><td>129.484</td><td>0,90&nbsp;%</td><td>1,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="AVANZA PAÍS - PARTIDO DE INTEGRACIÓN SOCIAL">AVANZA</td><td>120.162</td><td>0,83&nbsp;%</td><td>1,1</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="LIBERTAD POPULAR">LP</td><td>106.348</td><td>0,74&nbsp;%</td><td>1,0</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO PATRIÓTICO DEL PERÚ">PATRIÓTICO</td><td>99.217</td><td>0,69&nbsp;%</td><td>0,9</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO DEMÓCRATA UNIDO PERÚ">PDU</td><td>93.556</td><td>0,65&nbsp;%</td><td>0,8</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO MORADO">MORADO</td><td>88.017</td><td>0,61&nbsp;%</td><td>0,8</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO DEMÓCRATA VERDE">PDV</td><td>77.128</td><td>0,53&nbsp;%</td><td>0,7</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="UNIDAD NACIONAL">UNIDAD NACIONAL</td><td>71.737</td><td>0,50&nbsp;%</td><td>0,6</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO POLÍTICO INTEGRIDAD DEMOCRÁTICA">INTEGRIDAD</td><td>60.276</td><td>0,42&nbsp;%</td><td>0,5</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="FUERZA Y LIBERTAD">FYL</td><td>47.971</td><td>0,33&nbsp;%</td><td>0,4</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO POLÍTICO PRIN">PRIN</td><td>28.022</td><td>0,19&nbsp;%</td><td>0,3</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="FE EN EL PERÚ">FE</td><td>26.895</td><td>0,19&nbsp;%</td><td>0,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO DEMOCRATICO FEDERAL">PDF</td><td>23.041</td><td>0,16&nbsp;%</td><td>0,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="SALVEMOS AL PERÚ">SALVEMOS</td><td>21.275</td><td>0,15&nbsp;%</td><td>0,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO POLÍTICO PERÚ ACCIÓN">PERÚ ACCIÓN</td><td>20.566</td><td>0,14&nbsp;%</td><td>0,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PERÚ MODERNO">PERÚ MODERNO</td><td>18.508</td><td>0,13&nbsp;%</td><td>0,2</td><td>0</td><td>0</td><td class=""></td></tr><tr><td title="PARTIDO DE LOS TRABAJADORES Y EMPRENDEDORES PTE - PERÚ">PTE</td><td>12.567</td><td>0,09&nbsp;%</td><td>0,1</td><td>0</td><td>0</td><td class=""></td></tr></tbody></table></div>
+      </details>
+    </section>
+
+    <section class="panel valla-panel" aria-labelledby="t-valla">
+      <header>
+        <p class="etiqueta">Regla propia del sistema peruano</p>
+        <h2 id="t-valla">La valla de dos condiciones</h2>
+      </header>
+      <p class="valla-intro">Para entrar al reparto, una organización debe alcanzar el 5 % de los votos válidos nacionales y al menos 7 escaños en el reparto preliminar. El simulador muestra ambas comprobaciones antes de redistribuir los escaños.</p>
+      <p class="comprobacion si" id="valla-estado" aria-live="polite">Valla activa en este reparto: 6 organizaciones habilitadas.</p>
+      <div class="valla-metricas" id="valla-metricas"><div class="valla-stat"><b>14.426.665</b><span>votos válidos nacionales</span></div><div class="valla-stat"><b>721.334</b><span>votos mínimos (5 %)</span></div><div class="valla-stat"><b>6 / 37</b><span>organizaciones que cumplen ambas condiciones</span></div></div>
+      <p class="valla-alerta" id="valla-ejemplo">Pasa el 5 % y no llega a 7 escaños: PARTIDO PAÍS PARA TODOS (5,82&nbsp;%, 5 escaños).</p>
+      <details>
+        <summary id="valla-resumen-tabla">Comprobar las dos condiciones en las 37 organizaciones</summary>
+        <div class="tabla-envoltura valla-detalle"><table id="tabla-valla"><thead><tr><th scope="col">Organización</th><th scope="col">Votos</th><th scope="col">% válidos</th><th scope="col">Escaños preliminares</th><th scope="col">≥ 5 %</th><th scope="col">≥ 7</th><th scope="col">Habilitada</th><th scope="col">Tras los filtros</th></tr></thead><tbody><tr><td>FUERZA POPULAR</td><td>2.114.421</td><td>14,66&nbsp;%</td><td>35</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">41</td></tr><tr><td>RENOVACIÓN POPULAR</td><td>1.593.063</td><td>11,04&nbsp;%</td><td>14</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">15</td></tr><tr><td>JUNTOS POR EL PERÚ</td><td>1.553.161</td><td>10,77&nbsp;%</td><td>30</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">32</td></tr><tr><td>PARTIDO DEL BUEN GOBIERNO</td><td>1.510.020</td><td>10,47&nbsp;%</td><td>17</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">18</td></tr><tr><td>AHORA NACIÓN - AN</td><td>1.224.582</td><td>8,49&nbsp;%</td><td>10</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">10</td></tr><tr><td>PARTIDO CÍVICO OBRAS</td><td>1.199.906</td><td>8,32&nbsp;%</td><td>12</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">Sí</td><td class="valla-ok">14</td></tr><tr><td>PARTIDO PAÍS PARA TODOS</td><td>838.920</td><td>5,82&nbsp;%</td><td>5</td><td class="valla-ok">Sí</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PRIMERO LA GENTE – COMUNIDAD, ECOLOGÍA, LIBERTAD Y PROGRESO</td><td>434.750</td><td>3,01&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>ALIANZA PARA EL PROGRESO</td><td>401.470</td><td>2,78&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PODEMOS PERÚ</td><td>379.818</td><td>2,63&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO DEMOCRÁTICO SOMOS PERÚ</td><td>308.221</td><td>2,14&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>FRENTE POPULAR AGRÍCOLA FÍA DEL PERÚ</td><td>272.762</td><td>1,89&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO APRISTA PERUANO</td><td>268.804</td><td>1,86&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO SICREO</td><td>244.784</td><td>1,70&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO FRENTE DE LA ESPERANZA 2021</td><td>241.277</td><td>1,67&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO POLÍTICO PERÚ PRIMERO</td><td>197.520</td><td>1,37&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO POLÍTICO COOPERACIÓN POPULAR</td><td>163.734</td><td>1,13&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>ALIANZA ELECTORAL VENCEREMOS</td><td>162.493</td><td>1,13&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO POLÍTICO NACIONAL PERÚ LIBRE</td><td>138.138</td><td>0,96&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PROGRESEMOS</td><td>134.051</td><td>0,93&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>UN CAMINO DIFERENTE</td><td>129.484</td><td>0,90&nbsp;%</td><td>1</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>AVANZA PAÍS - PARTIDO DE INTEGRACIÓN SOCIAL</td><td>120.162</td><td>0,83&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>LIBERTAD POPULAR</td><td>106.348</td><td>0,74&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO PATRIÓTICO DEL PERÚ</td><td>99.217</td><td>0,69&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO DEMÓCRATA UNIDO PERÚ</td><td>93.556</td><td>0,65&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO MORADO</td><td>88.017</td><td>0,61&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO DEMÓCRATA VERDE</td><td>77.128</td><td>0,53&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>UNIDAD NACIONAL</td><td>71.737</td><td>0,50&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO POLÍTICO INTEGRIDAD DEMOCRÁTICA</td><td>60.276</td><td>0,42&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>FUERZA Y LIBERTAD</td><td>47.971</td><td>0,33&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO POLÍTICO PRIN</td><td>28.022</td><td>0,19&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>FE EN EL PERÚ</td><td>26.895</td><td>0,19&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO DEMOCRATICO FEDERAL</td><td>23.041</td><td>0,16&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>SALVEMOS AL PERÚ</td><td>21.275</td><td>0,15&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO POLÍTICO PERÚ ACCIÓN</td><td>20.566</td><td>0,14&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PERÚ MODERNO</td><td>18.508</td><td>0,13&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr><tr><td>PARTIDO DE LOS TRABAJADORES Y EMPRENDEDORES PTE - PERÚ</td><td>12.567</td><td>0,09&nbsp;%</td><td>0</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">No</td><td class="valla-no">0</td></tr></tbody></table></div>
+      </details>
+      <p class="nota">Al cambiar la fórmula o la circunscripción, los 7 escaños se vuelven a calcular con el reparto preliminar de ese escenario. La barrera local del control superior es independiente y solo sirve para experimentar.</p>
+    </section>
+
+    <section class="panel mayorias" aria-labelledby="t-mayorias">
+      <header>
+        <p class="etiqueta" id="mayoria-etiqueta">Mayoría absoluta: 66 de 130</p>
+        <h2 id="t-mayorias">¿Hay mayoría?</h2>
+      </header>
+      <p class="nota">Combinaciones ilustrativas para explorar mayorías; no representan alianzas formales.</p>
+      <div class="atajos" id="atajos"><button type="button" aria-pressed="false" data-preset="0">Fuerza Popular + Juntos por el Perú</button><button type="button" aria-pressed="false" data-preset="1">Fuerza Popular + Partido del Buen Gobierno + Renovación Popular</button><button type="button" aria-pressed="false" data-preset="2">Juntos por el Perú + Partido del Buen Gobierno + Renovación Popular + Partido Cívico Obras</button><button type="button" aria-pressed="false" data-preset="vacio">Vaciar</button></div>
+      <div class="socios" id="socios"><label class="socio"><input type="checkbox" id="socio-FP"><span>FP</span><span class="n">41</span></label><label class="socio"><input type="checkbox" id="socio-JP"><span>JP</span><span class="n">32</span></label><label class="socio"><input type="checkbox" id="socio-PBG"><span>PBG</span><span class="n">18</span></label><label class="socio"><input type="checkbox" id="socio-RP"><span>RP</span><span class="n">15</span></label><label class="socio"><input type="checkbox" id="socio-PCO"><span>PCO</span><span class="n">14</span></label><label class="socio"><input type="checkbox" id="socio-AN"><span>AN</span><span class="n">10</span></label></div>
+      <div class="medidor-envoltura" id="medidor"><div class="umbral" style="left: calc(50.7692% - 1px);"><span>66</span></div><div class="medidor" role="meter" aria-valuemin="0" aria-valuemax="130" aria-valuenow="73" aria-label="Escaños de los partidos marcados"><div class="relleno" style="width: 56.1538%;"></div></div></div>
+      <p class="estado si" id="estado-mayoria">✓ Mayoría absoluta: suman 73</p>
+      <p class="nota" id="nota-mayoria">Con el resultado real, los mismos partidos sumaban 73.</p>
+    </section>
+    </div>
+
+    <section class="panel escrutinio" aria-labelledby="t-escrutinio">
+      <header>
+        <p class="etiqueta">Paso a paso</p>
+        <h2 id="t-escrutinio">El reparto en una circunscripción</h2>
+      </header>
+      <div class="selector">
+        <label for="distrito">Circunscripción</label>
+        <select id="distrito" data-modo="base"><option value="Amazonas">Amazonas</option><option value="Áncash">Áncash</option><option value="Apurímac">Apurímac</option><option value="Arequipa">Arequipa</option><option value="Ayacucho">Ayacucho</option><option value="Cajamarca">Cajamarca</option><option value="Callao">Callao</option><option value="Cusco">Cusco</option><option value="Huancavelica">Huancavelica</option><option value="Huánuco">Huánuco</option><option value="Ica">Ica</option><option value="Junín">Junín</option><option value="La Libertad">La Libertad</option><option value="Lambayeque">Lambayeque</option><option value="Lima Metropolitana">Lima Metropolitana</option><option value="Lima Provincias">Lima Provincias</option><option value="Loreto">Loreto</option><option value="Madre de Dios">Madre de Dios</option><option value="Moquegua">Moquegua</option><option value="Pasco">Pasco</option><option value="Peruanos Residentes en el Extranjero">Peruanos Residentes en el Extranjero</option><option value="Piura">Piura</option><option value="Puno">Puno</option><option value="San Martín">San Martín</option><option value="Tacna">Tacna</option><option value="Tumbes">Tumbes</option><option value="Ucayali">Ucayali</option></select>
+        <span class="nota" id="distrito-info">6 escaños · 796.542 votos válidos · sin barrera</span>
+      </div>
+      <div class="hoja">
+        <div>
+          <h3>Candidaturas</h3>
+          <div class="tabla-envoltura"><table id="tabla-candidaturas"><thead><tr><th scope="col">Candidatura</th><th scope="col">Votos</th><th scope="col">% válidos</th><th scope="col">Escaños</th><th scope="col">Real</th></tr></thead><tbody><tr><td title="PARTIDO DEL BUEN GOBIERNO">PBG</td><td>140.608</td><td>17,65&nbsp;%</td><td>2</td><td>2</td></tr><tr><td title="JUNTOS POR EL PERÚ">JP</td><td>80.591</td><td>10,12&nbsp;%</td><td>1</td><td>1</td></tr><tr><td title="AHORA NACIÓN - AN">AN</td><td>76.735</td><td>9,63&nbsp;%</td><td>1</td><td>1</td></tr><tr><td title="RENOVACIÓN POPULAR">RP</td><td>74.658</td><td>9,37&nbsp;%</td><td>1</td><td>1</td></tr><tr><td title="PARTIDO CÍVICO OBRAS">PCO</td><td>74.057</td><td>9,30&nbsp;%</td><td>1</td><td>1</td></tr><tr><td title="FUERZA POPULAR">FP</td><td>43.507</td><td>5,46&nbsp;%</td><td>0</td><td>0</td></tr></tbody></table></div>
+          <details id="fuera-barrera"><summary>30 candidaturas fuera del reparto</summary><div class="tabla-envoltura"><table id="tabla-fuera"><thead><tr><th scope="col">Candidatura</th><th scope="col">Votos</th><th scope="col">% válidos</th><th scope="col">Motivo</th></tr></thead><tbody><tr class="no-entra"><td title="PARTIDO PAÍS PARA TODOS">PAÍS</td><td>60.278</td><td>7,57&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PRIMERO LA GENTE – COMUNIDAD, ECOLOGÍA, LIBERTAD Y PROGRESO">PRIMERO LA GENTE</td><td>35.957</td><td>4,51&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO SICREO">SICREO</td><td>26.970</td><td>3,39&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO FRENTE DE LA ESPERANZA 2021">ESPERANZA</td><td>22.179</td><td>2,78&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PODEMOS PERÚ">PODEMOS</td><td>20.857</td><td>2,62&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="FRENTE POPULAR AGRÍCOLA FÍA DEL PERÚ">FREPAP</td><td>15.238</td><td>1,91&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO POLÍTICO COOPERACIÓN POPULAR">COOPERACIÓN</td><td>14.264</td><td>1,79&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="ALIANZA PARA EL PROGRESO">APP</td><td>13.893</td><td>1,74&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO POLÍTICO PERÚ PRIMERO">PERÚ PRIMERO</td><td>12.509</td><td>1,57&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO APRISTA PERUANO">APRA</td><td>11.050</td><td>1,39&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PROGRESEMOS">PROGRESEMOS</td><td>7.653</td><td>0,96&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="ALIANZA ELECTORAL VENCEREMOS">VENCEREMOS</td><td>7.488</td><td>0,94&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO POLÍTICO NACIONAL PERÚ LIBRE">PERÚ LIBRE</td><td>7.152</td><td>0,90&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO DEMÓCRATA UNIDO PERÚ">PDU</td><td>6.686</td><td>0,84&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO PATRIÓTICO DEL PERÚ">PATRIÓTICO</td><td>6.374</td><td>0,80&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO MORADO">MORADO</td><td>4.953</td><td>0,62&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO DEMOCRÁTICO SOMOS PERÚ">SOMOS</td><td>4.669</td><td>0,59&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO DEMÓCRATA VERDE">PDV</td><td>3.886</td><td>0,49&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="UNIDAD NACIONAL">UNIDAD NACIONAL</td><td>3.453</td><td>0,43&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="AVANZA PAÍS - PARTIDO DE INTEGRACIÓN SOCIAL">AVANZA</td><td>3.326</td><td>0,42&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="FUERZA Y LIBERTAD">FYL</td><td>3.027</td><td>0,38&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO POLÍTICO INTEGRIDAD DEMOCRÁTICA">INTEGRIDAD</td><td>2.587</td><td>0,32&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="UN CAMINO DIFERENTE">UN CAMINO</td><td>1.846</td><td>0,23&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO DEMOCRATICO FEDERAL">PDF</td><td>1.769</td><td>0,22&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PERÚ MODERNO">PERÚ MODERNO</td><td>1.710</td><td>0,21&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO POLÍTICO PERÚ ACCIÓN">PERÚ ACCIÓN</td><td>1.671</td><td>0,21&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="FE EN EL PERÚ">FE</td><td>1.551</td><td>0,19&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="SALVEMOS AL PERÚ">SALVEMOS</td><td>1.231</td><td>0,15&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO DE LOS TRABAJADORES Y EMPRENDEDORES PTE - PERÚ">PTE</td><td>1.209</td><td>0,15&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr><tr class="no-entra"><td title="PARTIDO POLÍTICO PRIN">PRIN</td><td>950</td><td>0,12&nbsp;%</td><td>No cumple la valla nacional (5 % y 7 escaños)</td></tr></tbody></table></div></details>
+        </div>
+        <div>
+          <h3 id="titulo-traza">El algoritmo: D'Hondt</h3>
+          <p class="nota" id="nota-traza">Cocientes redondeados a la unidad. En rojo, los 6 más altos, con el número del escaño que obtienen; recuadrado, el primero que se queda fuera.</p>
+          <div class="tabla-envoltura" id="traza"><table class="matriz"><thead><tr><th scope="col">Candidatura</th><th scope="col">÷1</th><th scope="col">÷2</th><th scope="col">÷3</th><th scope="col">÷4</th><th scope="col">÷5</th><th scope="col">÷6</th><th scope="col">Escaños</th></tr></thead><tbody><tr><td>PBG</td><td class="gana">140.608<sup>1</sup></td><td class="gana">70.304<sup>6</sup></td><td class="fuera">46.869</td><td>35.152</td><td>28.122</td><td>23.435</td><td>2</td></tr><tr><td>JP</td><td class="gana">80.591<sup>2</sup></td><td>40.296</td><td>26.864</td><td>20.148</td><td>16.118</td><td>13.432</td><td>1</td></tr><tr><td>AN</td><td class="gana">76.735<sup>3</sup></td><td>38.368</td><td>25.578</td><td>19.184</td><td>15.347</td><td>12.789</td><td>1</td></tr><tr><td>RP</td><td class="gana">74.658<sup>4</sup></td><td>37.329</td><td>24.886</td><td>18.665</td><td>14.932</td><td>12.443</td><td>1</td></tr><tr><td>PCO</td><td class="gana">74.057<sup>5</sup></td><td>37.029</td><td>24.686</td><td>18.514</td><td>14.811</td><td>12.343</td><td>1</td></tr><tr><td>FP</td><td>43.507</td><td>21.754</td><td>14.502</td><td>10.877</td><td>8.701</td><td>7.251</td><td>0</td></tr></tbody></table></div>
+          <p class="resumen-reparto" id="resumen-reparto">Último escaño (el 6.º): <strong>PBG</strong>, con 140.608 ÷ 2 = 70.304. Primer cociente que se queda fuera: <strong>PBG</strong>, con 140.608 ÷ 3 = 46.869.<br>Resultado real en esta circunscripción: PBG 2, JP 1, AN 1, RP 1, PCO 1.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie" id="pie"><p><strong>Datos: </strong>Votos: archivo EG2026_Resultados_Congresal.xlsx, hoja Distrito_Electoral; elegibilidad y escaños proclamados: Resolución N.º 1411-2026-JNE; escaños por circunscripción: Resolución N.º 0053-2025-JNE. Los votos por organización se toman de la hoja «Distrito_Electoral». Las filas «VOTOS EN BLANCO» y «VOTOS NULOS» se excluyen de la suma de votos a candidaturas.</p><p>Los totales agregados «Votos válidos» y «Votos emitidos» del Excel no cuadran con las filas por organización en 26 de las 27 circunscripciones. El simulador recalcula los votos válidos de cada distrito sumando las 37 organizaciones; el total nacional es 14.426.665, igual al proclamado por el JNE.</p><p>La valla peruana tiene dos requisitos simultáneos: 5&nbsp;% de votos válidos nacionales y al menos 7 escaños en el reparto preliminar. El simulador calcula primero el reparto preliminar sin valla, identifica qué organizaciones cumplen ambos requisitos y vuelve a distribuir los escaños solo entre ellas. El umbral de 7 se evalúa según el algoritmo y la circunscripción elegidos.</p><p>Las seis organizaciones que superaron la valla oficial en 2026 son Fuerza Popular, Juntos por el Perú, Partido del Buen Gobierno, Renovación Popular, Partido Cívico Obras y Ahora Nación. El reparto real de referencia suma 41, 32, 18, 15, 14 y 10 escaños, respectivamente.</p><p>El Excel intercambia las etiquetas «LIMA» y «LIMA PROVINCIAS» respecto de la distribución oficial por electores. Para el reparto, «LIMA» se muestra como Lima Provincias (4 escaños) y «LIMA PROVINCIAS» como Lima Metropolitana (32 escaños); los votos se mantienen asociados a su fila de origen.</p><p>En un empate exacto de la cifra repartidora, la ley peruana prevé un sorteo. Si ocurre en una simulación, el resultado se marca como provisional y se usa un desempate reproducible para poder mostrar la tabla.</p><p><strong>Datos: </strong>Votos: archivo EG2026_Resultados_Congresal.xlsx, hoja Distrito_Electoral; elegibilidad y escaños proclamados: Resolución N.º 1411-2026-JNE; escaños por circunscripción: Resolución N.º 0053-2025-JNE. Los votos por organización se toman de la hoja «Distrito_Electoral». Las filas «VOTOS EN BLANCO» y «VOTOS NULOS» se excluyen de la suma de votos a candidaturas.</p><p>Los totales agregados «Votos válidos» y «Votos emitidos» del Excel no cuadran con las filas por organización en 26 de las 27 circunscripciones. El simulador recalcula los votos válidos de cada distrito sumando las 37 organizaciones; el total nacional es 14.426.665, igual al proclamado por el JNE.</p><p>La valla peruana tiene dos requisitos simultáneos: 5&nbsp;% de votos válidos nacionales y al menos 7 escaños en el reparto preliminar. El simulador calcula primero el reparto preliminar sin valla, identifica qué organizaciones cumplen ambos requisitos y vuelve a distribuir los escaños solo entre ellas. El umbral de 7 se evalúa según el algoritmo y la circunscripción elegidos.</p><p>Las seis organizaciones que superaron la valla oficial en 2026 son Fuerza Popular, Juntos por el Perú, Partido del Buen Gobierno, Renovación Popular, Partido Cívico Obras y Ahora Nación. El reparto real de referencia suma 41, 32, 18, 15, 14 y 10 escaños, respectivamente.</p><p>El Excel intercambia las etiquetas «LIMA» y «LIMA PROVINCIAS» respecto de la distribución oficial por electores. Para el reparto, «LIMA» se muestra como Lima Provincias (4 escaños) y «LIMA PROVINCIAS» como Lima Metropolitana (32 escaños); los votos se mantienen asociados a su fila de origen.</p><p>En un empate exacto de la cifra repartidora, la ley peruana prevé un sorteo. Si ocurre en una simulación, el resultado se marca como provisional y se usa un desempate reproducible para poder mostrar la tabla.</p>
+    <p>Los votos no cambian al cambiar el algoritmo. En unas elecciones de verdad, electores y partidos se adaptarían a las reglas: votarían de otra manera y se coaligarían de otra manera.</p>
+    <p>Fuentes oficiales: <a href="https://portal.jne.gob.pe/portal_documentos/files/7035a123-eb9a-4be0-9c57-72003e46cc3c.pdf" target="_blank" rel="noopener">distribución de escaños, Resolución N.º 0053-2025-JNE</a> · <a href="https://busquedas.elperuano.pe/dispositivo/NL/2528729-1" target="_blank" rel="noopener">valla y resultados proclamados, Resolución N.º 1411-2026-JNE</a>.</p>
+  </footer>
+</div>
+
+<script>
+/* =====================================================================================================
+   CONFIGURACIÓN. Para adaptar el simulador a otras elecciones, cambia este bloque y el de DATOS, que va
+   justo debajo; el algoritmo y la interfaz funcionan con cualquier país y no hay que tocarlos. Cambia
+   también la etiqueta <title> del principio del archivo.
+   ===================================================================================================== */
+window.CONFIG = {
+  "pais": "Perú",
+  "titulo": "Simulador electoral de las Elecciones Generales 2026 – Cámara de Diputados",
+  "antetitulo": "Elecciones Generales 2026 · Cámara de Diputados",
+  "camara": "la Cámara de Diputados",
+  "real": {
+    "modo": "base",
+    "formula": "dhondt",
+    "barrera": 0,
+    "vallaPeruana": true
+  },
+  "niveles": {
+    "base": {
+      "etiqueta": "Circunscripciones electorales",
+      "singular": "circunscripción",
+      "plural": "circunscripciones",
+      "detalle": "las 27 circunscripciones electorales",
+      "descripcion": "El sistema real: 27 circunscripciones electorales de la Cámara de Diputados"
+    },
+    "region": null,
+    "unica": {
+      "etiqueta": "Circunscripción única nacional",
+      "descripcion": "Los votos de las 27 circunscripciones se agregan y los 130 escaños se reparten en una sola circunscripción nacional"
+    }
+  },
+  "barreraNota": "La valla legal peruana se aplica a nivel nacional: exige al menos 5 % de votos válidos y 7 diputados en la asignación preliminar. El control de barrera local sirve para explorar otro escenario y se puede combinar con la valla nacional.",
+  "distritoInicial": "Amazonas",
+  "coaliciones": [
+    {
+      "nombre": "Fuerza Popular + Juntos por el Perú",
+      "partidos": [
+        "FP",
+        "JP"
+      ]
+    },
+    {
+      "nombre": "Fuerza Popular + Partido del Buen Gobierno + Renovación Popular",
+      "partidos": [
+        "FP",
+        "PBG",
+        "RP"
+      ]
+    },
+    {
+      "nombre": "Juntos por el Perú + Partido del Buen Gobierno + Renovación Popular + Partido Cívico Obras",
+      "partidos": [
+        "JP",
+        "PBG",
+        "RP",
+        "PCO"
+      ]
+    }
+  ],
+  "fuente": "Votos: archivo EG2026_Resultados_Congresal.xlsx, hoja Distrito_Electoral; elegibilidad y escaños proclamados: Resolución N.º 1411-2026-JNE; escaños por circunscripción: Resolución N.º 0053-2025-JNE.",
+  "notas": [
+    "Los votos por organización se toman de la hoja «Distrito_Electoral». Las filas «VOTOS EN BLANCO» y «VOTOS NULOS» se excluyen de la suma de votos a candidaturas.",
+    "Los totales agregados «Votos válidos» y «Votos emitidos» del Excel no cuadran con las filas por organización en 26 de las 27 circunscripciones. El simulador recalcula los votos válidos de cada distrito sumando las 37 organizaciones; el total nacional es 14.426.665, igual al proclamado por el JNE.",
+    "La valla peruana tiene dos requisitos simultáneos: 5 % de votos válidos nacionales y al menos 7 escaños en el reparto preliminar. El simulador calcula primero el reparto preliminar sin valla, identifica qué organizaciones cumplen ambos requisitos y vuelve a distribuir los escaños solo entre ellas. El umbral de 7 se evalúa según el algoritmo y la circunscripción elegidos.",
+    "Las seis organizaciones que superaron la valla oficial en 2026 son Fuerza Popular, Juntos por el Perú, Partido del Buen Gobierno, Renovación Popular, Partido Cívico Obras y Ahora Nación. El reparto real de referencia suma 41, 32, 18, 15, 14 y 10 escaños, respectivamente.",
+    "El Excel intercambia las etiquetas «LIMA» y «LIMA PROVINCIAS» respecto de la distribución oficial por electores. Para el reparto, «LIMA» se muestra como Lima Provincias (4 escaños) y «LIMA PROVINCIAS» como Lima Metropolitana (32 escaños); los votos se mantienen asociados a su fila de origen.",
+    "En un empate exacto de la cifra repartidora, la ley peruana prevé un sorteo. Si ocurre en una simulación, el resultado se marca como provisional y se usa un desempate reproducible para poder mostrar la tabla."
+  ]
+};
+</script>
+<script>
+/* =====================================================================================================
+   DATOS. Para otras elecciones, sustitúyelos por los resultados oficiales con este mismo formato:
+   {
+     "fuente": "de dónde salen los datos",
+     "partidos": {                      // una entrada por candidatura, con su sigla como clave
+     "FP": {"nombre": "Fuerza Popular", "grupo": "FP"},
+     "JP": {"nombre": "Juntos por el Perú", "grupo": "JP"}
+     },                                 // «grupo»: la sigla con la que se suman sus votos fuera de su
+                                        // circunscripción (la marca regional va con su partido nacional)
+     "circunscripciones": [             // una entrada por circunscripción real, como en el escrutinio oficial
+       {"nombre": "Amazonas", "region": "Perú", "escanos": 2, "validos": 91590, "a_candidaturas": 91590,
+        "candidaturas": [["FP", 22368, 2], ["AN", 10008, 0], ["PODEMOS", 8531, 0]]}
+     ]
+   }
+   - escanos: los que elige la circunscripción;
+   - validos: los votos válidos del distrito; para Perú se recalculan sumando los votos a organizaciones,
+     sin incluir votos en blanco ni nulos;
+   - a_candidaturas: votos a candidaturas, sin blancos (opcional; solo informativo);
+   - candidaturas: [sigla, votos, escaños reales], con todas las candidaturas, de más a menos votos;
+   - region: la agrupación intermedia (comunidad, estado, región...); si no la hay, el nombre del país.
+   Los datos tienen que ser los oficiales, nunca de memoria. Si con CONFIG.real no salen los escaños
+   oficiales, la página lo avisa: hay un error en los datos o en las reglas.
+   ===================================================================================================== */
+window.DATOS = {
+  "fuente": "Archivo Excel adjunto «EG2026_Resultados_Congresal.xlsx», hoja «Distrito_Electoral»",
+  "partidos": {
+    "FP": {
+      "nombre": "FUERZA POPULAR",
+      "grupo": "FP"
+    },
+    "AN": {
+      "nombre": "AHORA NACIÓN - AN",
+      "grupo": "AN"
+    },
+    "PODEMOS": {
+      "nombre": "PODEMOS PERÚ",
+      "grupo": "PODEMOS"
+    },
+    "SOMOS": {
+      "nombre": "PARTIDO DEMOCRÁTICO SOMOS PERÚ",
+      "grupo": "SOMOS"
+    },
+    "RP": {
+      "nombre": "RENOVACIÓN POPULAR",
+      "grupo": "RP"
+    },
+    "APP": {
+      "nombre": "ALIANZA PARA EL PROGRESO",
+      "grupo": "APP"
+    },
+    "PBG": {
+      "nombre": "PARTIDO DEL BUEN GOBIERNO",
+      "grupo": "PBG"
+    },
+    "VENCEREMOS": {
+      "nombre": "ALIANZA ELECTORAL VENCEREMOS",
+      "grupo": "VENCEREMOS"
+    },
+    "PERÚ LIBRE": {
+      "nombre": "PARTIDO POLÍTICO NACIONAL PERÚ LIBRE",
+      "grupo": "PERÚ LIBRE"
+    },
+    "PAÍS": {
+      "nombre": "PARTIDO PAÍS PARA TODOS",
+      "grupo": "PAÍS"
+    },
+    "PRIMERO LA GENTE": {
+      "nombre": "PRIMERO LA GENTE – COMUNIDAD, ECOLOGÍA, LIBERTAD Y PROGRESO",
+      "grupo": "PRIMERO LA GENTE"
+    },
+    "FREPAP": {
+      "nombre": "FRENTE POPULAR AGRÍCOLA FÍA DEL PERÚ",
+      "grupo": "FREPAP"
+    },
+    "COOPERACIÓN": {
+      "nombre": "PARTIDO POLÍTICO COOPERACIÓN POPULAR",
+      "grupo": "COOPERACIÓN"
+    },
+    "PERÚ PRIMERO": {
+      "nombre": "PARTIDO POLÍTICO PERÚ PRIMERO",
+      "grupo": "PERÚ PRIMERO"
+    },
+    "APRA": {
+      "nombre": "PARTIDO APRISTA PERUANO",
+      "grupo": "APRA"
+    },
+    "PATRIÓTICO": {
+      "nombre": "PARTIDO PATRIÓTICO DEL PERÚ",
+      "grupo": "PATRIÓTICO"
+    },
+    "ESPERANZA": {
+      "nombre": "PARTIDO FRENTE DE LA ESPERANZA 2021",
+      "grupo": "ESPERANZA"
+    },
+    "AVANZA": {
+      "nombre": "AVANZA PAÍS - PARTIDO DE INTEGRACIÓN SOCIAL",
+      "grupo": "AVANZA"
+    },
+    "MORADO": {
+      "nombre": "PARTIDO MORADO",
+      "grupo": "MORADO"
+    },
+    "PDU": {
+      "nombre": "PARTIDO DEMÓCRATA UNIDO PERÚ",
+      "grupo": "PDU"
+    },
+    "PDV": {
+      "nombre": "PARTIDO DEMÓCRATA VERDE",
+      "grupo": "PDV"
+    },
+    "UN CAMINO": {
+      "nombre": "UN CAMINO DIFERENTE",
+      "grupo": "UN CAMINO"
+    },
+    "PDF": {
+      "nombre": "PARTIDO DEMOCRATICO FEDERAL",
+      "grupo": "PDF"
+    },
+    "PROGRESEMOS": {
+      "nombre": "PROGRESEMOS",
+      "grupo": "PROGRESEMOS"
+    },
+    "UNIDAD NACIONAL": {
+      "nombre": "UNIDAD NACIONAL",
+      "grupo": "UNIDAD NACIONAL"
+    },
+    "LP": {
+      "nombre": "LIBERTAD POPULAR",
+      "grupo": "LP"
+    },
+    "PRIN": {
+      "nombre": "PARTIDO POLÍTICO PRIN",
+      "grupo": "PRIN"
+    },
+    "INTEGRIDAD": {
+      "nombre": "PARTIDO POLÍTICO INTEGRIDAD DEMOCRÁTICA",
+      "grupo": "INTEGRIDAD"
+    },
+    "FYL": {
+      "nombre": "FUERZA Y LIBERTAD",
+      "grupo": "FYL"
+    },
+    "PERÚ MODERNO": {
+      "nombre": "PERÚ MODERNO",
+      "grupo": "PERÚ MODERNO"
+    },
+    "JP": {
+      "nombre": "JUNTOS POR EL PERÚ",
+      "grupo": "JP"
+    },
+    "PCO": {
+      "nombre": "PARTIDO CÍVICO OBRAS",
+      "grupo": "PCO"
+    },
+    "FE": {
+      "nombre": "FE EN EL PERÚ",
+      "grupo": "FE"
+    },
+    "SALVEMOS": {
+      "nombre": "SALVEMOS AL PERÚ",
+      "grupo": "SALVEMOS"
+    },
+    "PERÚ ACCIÓN": {
+      "nombre": "PARTIDO POLÍTICO PERÚ ACCIÓN",
+      "grupo": "PERÚ ACCIÓN"
+    },
+    "SICREO": {
+      "nombre": "PARTIDO SICREO",
+      "grupo": "SICREO"
+    },
+    "PTE": {
+      "nombre": "PARTIDO DE LOS TRABAJADORES Y EMPRENDEDORES PTE - PERÚ",
+      "grupo": "PTE"
+    }
+  },
+  "circunscripciones": [
+    {
+      "nombre": "Amazonas",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 91590,
+      "a_candidaturas": 91590,
+      "candidaturas": [
+        [
+          "FP",
+          22368,
+          2
+        ],
+        [
+          "AN",
+          10008,
+          0
+        ],
+        [
+          "PODEMOS",
+          8531,
+          0
+        ],
+        [
+          "SOMOS",
+          6415,
+          0
+        ],
+        [
+          "RP",
+          5909,
+          0
+        ],
+        [
+          "APP",
+          5731,
+          0
+        ],
+        [
+          "PBG",
+          4628,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          4275,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          2648,
+          0
+        ],
+        [
+          "PAÍS",
+          2438,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          2373,
+          0
+        ],
+        [
+          "FREPAP",
+          2191,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1965,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          1574,
+          0
+        ],
+        [
+          "APRA",
+          1460,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          1264,
+          0
+        ],
+        [
+          "ESPERANZA",
+          1088,
+          0
+        ],
+        [
+          "AVANZA",
+          1079,
+          0
+        ],
+        [
+          "MORADO",
+          966,
+          0
+        ],
+        [
+          "PDU",
+          817,
+          0
+        ],
+        [
+          "PDV",
+          738,
+          0
+        ],
+        [
+          "UN CAMINO",
+          595,
+          0
+        ],
+        [
+          "PDF",
+          447,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          426,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          342,
+          0
+        ],
+        [
+          "LP",
+          326,
+          0
+        ],
+        [
+          "PRIN",
+          325,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          302,
+          0
+        ],
+        [
+          "FYL",
+          255,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          106,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Áncash",
+      "region": "Perú",
+      "escanos": 5,
+      "validos": 474182,
+      "a_candidaturas": 474182,
+      "candidaturas": [
+        [
+          "FP",
+          71220,
+          2
+        ],
+        [
+          "JP",
+          64770,
+          1
+        ],
+        [
+          "PAÍS",
+          46012,
+          0
+        ],
+        [
+          "AN",
+          38546,
+          1
+        ],
+        [
+          "PCO",
+          37796,
+          1
+        ],
+        [
+          "PBG",
+          30764,
+          0
+        ],
+        [
+          "RP",
+          29227,
+          0
+        ],
+        [
+          "APP",
+          25177,
+          0
+        ],
+        [
+          "PODEMOS",
+          21446,
+          0
+        ],
+        [
+          "SOMOS",
+          15006,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          11412,
+          0
+        ],
+        [
+          "APRA",
+          8487,
+          0
+        ],
+        [
+          "ESPERANZA",
+          8361,
+          0
+        ],
+        [
+          "FREPAP",
+          7937,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          7105,
+          0
+        ],
+        [
+          "PDV",
+          6850,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          5373,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          4845,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          4116,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          4101,
+          0
+        ],
+        [
+          "UN CAMINO",
+          4073,
+          0
+        ],
+        [
+          "LP",
+          3536,
+          0
+        ],
+        [
+          "PDU",
+          2889,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          2851,
+          0
+        ],
+        [
+          "MORADO",
+          2479,
+          0
+        ],
+        [
+          "FE",
+          1424,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1395,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1274,
+          0
+        ],
+        [
+          "AVANZA",
+          1194,
+          0
+        ],
+        [
+          "FYL",
+          1115,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1016,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          979,
+          0
+        ],
+        [
+          "PDF",
+          787,
+          0
+        ],
+        [
+          "PRIN",
+          619,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Apurímac",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 173875,
+      "a_candidaturas": 173875,
+      "candidaturas": [
+        [
+          "JP",
+          69390,
+          2
+        ],
+        [
+          "AN",
+          20770,
+          0
+        ],
+        [
+          "PCO",
+          20245,
+          0
+        ],
+        [
+          "FP",
+          9958,
+          0
+        ],
+        [
+          "FREPAP",
+          7080,
+          0
+        ],
+        [
+          "PBG",
+          6271,
+          0
+        ],
+        [
+          "RP",
+          4528,
+          0
+        ],
+        [
+          "PODEMOS",
+          4372,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          3642,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          3297,
+          0
+        ],
+        [
+          "APP",
+          3269,
+          0
+        ],
+        [
+          "LP",
+          2619,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          2615,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          2049,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          2013,
+          0
+        ],
+        [
+          "PAÍS",
+          1814,
+          0
+        ],
+        [
+          "SOMOS",
+          1710,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1345,
+          0
+        ],
+        [
+          "APRA",
+          1235,
+          0
+        ],
+        [
+          "PDV",
+          932,
+          0
+        ],
+        [
+          "AVANZA",
+          886,
+          0
+        ],
+        [
+          "MORADO",
+          843,
+          0
+        ],
+        [
+          "SALVEMOS",
+          754,
+          0
+        ],
+        [
+          "PDF",
+          424,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          412,
+          0
+        ],
+        [
+          "FYL",
+          345,
+          0
+        ],
+        [
+          "PRIN",
+          330,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          330,
+          0
+        ],
+        [
+          "UN CAMINO",
+          207,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          190,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Arequipa",
+      "region": "Perú",
+      "escanos": 6,
+      "validos": 796542,
+      "a_candidaturas": 796542,
+      "candidaturas": [
+        [
+          "PBG",
+          140608,
+          2
+        ],
+        [
+          "JP",
+          80591,
+          1
+        ],
+        [
+          "AN",
+          76735,
+          1
+        ],
+        [
+          "RP",
+          74658,
+          1
+        ],
+        [
+          "PCO",
+          74057,
+          1
+        ],
+        [
+          "PAÍS",
+          60278,
+          0
+        ],
+        [
+          "FP",
+          43507,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          35957,
+          0
+        ],
+        [
+          "SICREO",
+          26970,
+          0
+        ],
+        [
+          "ESPERANZA",
+          22179,
+          0
+        ],
+        [
+          "PODEMOS",
+          20857,
+          0
+        ],
+        [
+          "FREPAP",
+          15238,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          14264,
+          0
+        ],
+        [
+          "APP",
+          13893,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          12509,
+          0
+        ],
+        [
+          "APRA",
+          11050,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          7653,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          7488,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          7152,
+          0
+        ],
+        [
+          "PDU",
+          6686,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          6374,
+          0
+        ],
+        [
+          "MORADO",
+          4953,
+          0
+        ],
+        [
+          "SOMOS",
+          4669,
+          0
+        ],
+        [
+          "PDV",
+          3886,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          3453,
+          0
+        ],
+        [
+          "AVANZA",
+          3326,
+          0
+        ],
+        [
+          "FYL",
+          3027,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          2587,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1846,
+          0
+        ],
+        [
+          "PDF",
+          1769,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          1710,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          1671,
+          0
+        ],
+        [
+          "FE",
+          1551,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1231,
+          0
+        ],
+        [
+          "PTE",
+          1209,
+          0
+        ],
+        [
+          "PRIN",
+          950,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Ayacucho",
+      "region": "Perú",
+      "escanos": 3,
+      "validos": 253212,
+      "a_candidaturas": 253212,
+      "candidaturas": [
+        [
+          "JP",
+          73223,
+          2
+        ],
+        [
+          "AN",
+          40959,
+          1
+        ],
+        [
+          "PCO",
+          27904,
+          0
+        ],
+        [
+          "FP",
+          16585,
+          0
+        ],
+        [
+          "PBG",
+          13352,
+          0
+        ],
+        [
+          "FREPAP",
+          8644,
+          0
+        ],
+        [
+          "PODEMOS",
+          8242,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          6654,
+          0
+        ],
+        [
+          "ESPERANZA",
+          6353,
+          0
+        ],
+        [
+          "RP",
+          6195,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          5122,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          4811,
+          0
+        ],
+        [
+          "LP",
+          4672,
+          0
+        ],
+        [
+          "APP",
+          4663,
+          0
+        ],
+        [
+          "PDU",
+          4578,
+          0
+        ],
+        [
+          "PAÍS",
+          4467,
+          0
+        ],
+        [
+          "SOMOS",
+          3604,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3427,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          2256,
+          0
+        ],
+        [
+          "PDV",
+          1971,
+          0
+        ],
+        [
+          "APRA",
+          1335,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          916,
+          0
+        ],
+        [
+          "FYL",
+          727,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          591,
+          0
+        ],
+        [
+          "UN CAMINO",
+          548,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          545,
+          0
+        ],
+        [
+          "PDF",
+          459,
+          0
+        ],
+        [
+          "AVANZA",
+          409,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Cajamarca",
+      "region": "Perú",
+      "escanos": 6,
+      "validos": 558420,
+      "a_candidaturas": 558420,
+      "candidaturas": [
+        [
+          "JP",
+          221263,
+          5
+        ],
+        [
+          "FP",
+          64498,
+          1
+        ],
+        [
+          "PCO",
+          44103,
+          0
+        ],
+        [
+          "AN",
+          24640,
+          0
+        ],
+        [
+          "PBG",
+          23035,
+          0
+        ],
+        [
+          "APP",
+          22385,
+          0
+        ],
+        [
+          "PODEMOS",
+          18197,
+          0
+        ],
+        [
+          "SOMOS",
+          17573,
+          0
+        ],
+        [
+          "RP",
+          16682,
+          0
+        ],
+        [
+          "PAÍS",
+          12725,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          12705,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          12117,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          7891,
+          0
+        ],
+        [
+          "LP",
+          6678,
+          0
+        ],
+        [
+          "FREPAP",
+          5498,
+          0
+        ],
+        [
+          "ESPERANZA",
+          5377,
+          0
+        ],
+        [
+          "MORADO",
+          4890,
+          0
+        ],
+        [
+          "AVANZA",
+          4818,
+          0
+        ],
+        [
+          "APRA",
+          4256,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          3978,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3632,
+          0
+        ],
+        [
+          "UN CAMINO",
+          3051,
+          0
+        ],
+        [
+          "PDV",
+          3028,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          2600,
+          0
+        ],
+        [
+          "PDU",
+          2121,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          1813,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          1677,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1546,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1385,
+          0
+        ],
+        [
+          "PDF",
+          1344,
+          0
+        ],
+        [
+          "PTE",
+          904,
+          0
+        ],
+        [
+          "PRIN",
+          876,
+          0
+        ],
+        [
+          "FYL",
+          627,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          507,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Cusco",
+      "region": "Perú",
+      "escanos": 5,
+      "validos": 612370,
+      "a_candidaturas": 612370,
+      "candidaturas": [
+        [
+          "JP",
+          135670,
+          2
+        ],
+        [
+          "AN",
+          95710,
+          1
+        ],
+        [
+          "PCO",
+          74989,
+          1
+        ],
+        [
+          "PBG",
+          52674,
+          1
+        ],
+        [
+          "FP",
+          26653,
+          0
+        ],
+        [
+          "RP",
+          24895,
+          0
+        ],
+        [
+          "FREPAP",
+          17466,
+          0
+        ],
+        [
+          "ESPERANZA",
+          16941,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          16466,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          15834,
+          0
+        ],
+        [
+          "PODEMOS",
+          15009,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          12258,
+          0
+        ],
+        [
+          "PAÍS",
+          11722,
+          0
+        ],
+        [
+          "APRA",
+          11206,
+          0
+        ],
+        [
+          "SOMOS",
+          10699,
+          0
+        ],
+        [
+          "APP",
+          10673,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          9887,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          9078,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          8456,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          7353,
+          0
+        ],
+        [
+          "PDU",
+          4807,
+          0
+        ],
+        [
+          "LP",
+          4114,
+          0
+        ],
+        [
+          "PDV",
+          3491,
+          0
+        ],
+        [
+          "PRIN",
+          2821,
+          0
+        ],
+        [
+          "AVANZA",
+          1902,
+          0
+        ],
+        [
+          "PDF",
+          1837,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1754,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1668,
+          0
+        ],
+        [
+          "FYL",
+          1619,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1525,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1265,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          1167,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          761,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Huancavelica",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 144682,
+      "a_candidaturas": 144682,
+      "candidaturas": [
+        [
+          "JP",
+          63512,
+          2
+        ],
+        [
+          "AN",
+          17717,
+          0
+        ],
+        [
+          "PODEMOS",
+          9579,
+          0
+        ],
+        [
+          "FP",
+          9140,
+          0
+        ],
+        [
+          "APP",
+          7797,
+          0
+        ],
+        [
+          "RP",
+          4943,
+          0
+        ],
+        [
+          "PBG",
+          4737,
+          0
+        ],
+        [
+          "FREPAP",
+          4544,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          3373,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3263,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          2468,
+          0
+        ],
+        [
+          "PAÍS",
+          2431,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          2315,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          2106,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          1571,
+          0
+        ],
+        [
+          "PDV",
+          1231,
+          0
+        ],
+        [
+          "SOMOS",
+          882,
+          0
+        ],
+        [
+          "FYL",
+          525,
+          0
+        ],
+        [
+          "APRA",
+          435,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          354,
+          0
+        ],
+        [
+          "PDF",
+          341,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          304,
+          0
+        ],
+        [
+          "UN CAMINO",
+          295,
+          0
+        ],
+        [
+          "LP",
+          293,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          278,
+          0
+        ],
+        [
+          "AVANZA",
+          169,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          79,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Huánuco",
+      "region": "Perú",
+      "escanos": 3,
+      "validos": 301995,
+      "a_candidaturas": 301995,
+      "candidaturas": [
+        [
+          "JP",
+          84361,
+          2
+        ],
+        [
+          "FP",
+          39852,
+          1
+        ],
+        [
+          "PCO",
+          36077,
+          0
+        ],
+        [
+          "RP",
+          22105,
+          0
+        ],
+        [
+          "PAÍS",
+          18050,
+          0
+        ],
+        [
+          "AN",
+          17693,
+          0
+        ],
+        [
+          "PBG",
+          12535,
+          0
+        ],
+        [
+          "FREPAP",
+          8262,
+          0
+        ],
+        [
+          "PODEMOS",
+          8171,
+          0
+        ],
+        [
+          "SOMOS",
+          6870,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          6297,
+          0
+        ],
+        [
+          "APP",
+          5013,
+          0
+        ],
+        [
+          "ESPERANZA",
+          4450,
+          0
+        ],
+        [
+          "SICREO",
+          4361,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          3899,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          3382,
+          0
+        ],
+        [
+          "APRA",
+          2599,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          2571,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          2123,
+          0
+        ],
+        [
+          "PDV",
+          2045,
+          0
+        ],
+        [
+          "LP",
+          2035,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1497,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1468,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1317,
+          0
+        ],
+        [
+          "FYL",
+          1238,
+          0
+        ],
+        [
+          "MORADO",
+          1181,
+          0
+        ],
+        [
+          "AVANZA",
+          885,
+          0
+        ],
+        [
+          "UN CAMINO",
+          792,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          587,
+          0
+        ],
+        [
+          "PRIN",
+          279,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Ica",
+      "region": "Perú",
+      "escanos": 4,
+      "validos": 418262,
+      "a_candidaturas": 418262,
+      "candidaturas": [
+        [
+          "FP",
+          68837,
+          1
+        ],
+        [
+          "PBG",
+          38839,
+          1
+        ],
+        [
+          "PCO",
+          38822,
+          1
+        ],
+        [
+          "RP",
+          37226,
+          1
+        ],
+        [
+          "JP",
+          33028,
+          0
+        ],
+        [
+          "PAÍS",
+          31762,
+          0
+        ],
+        [
+          "AN",
+          30592,
+          0
+        ],
+        [
+          "SOMOS",
+          15497,
+          0
+        ],
+        [
+          "APP",
+          14984,
+          0
+        ],
+        [
+          "PODEMOS",
+          13372,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          13324,
+          0
+        ],
+        [
+          "SICREO",
+          11536,
+          0
+        ],
+        [
+          "APRA",
+          8850,
+          0
+        ],
+        [
+          "ESPERANZA",
+          6999,
+          0
+        ],
+        [
+          "FREPAP",
+          6269,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          5426,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          4083,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          3734,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          3716,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          3225,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3162,
+          0
+        ],
+        [
+          "AVANZA",
+          2798,
+          0
+        ],
+        [
+          "PDU",
+          2769,
+          0
+        ],
+        [
+          "MORADO",
+          2486,
+          0
+        ],
+        [
+          "LP",
+          2392,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          2338,
+          0
+        ],
+        [
+          "PDV",
+          2125,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1952,
+          0
+        ],
+        [
+          "FYL",
+          1724,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1460,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          1305,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1000,
+          0
+        ],
+        [
+          "PRIN",
+          990,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          839,
+          0
+        ],
+        [
+          "PDF",
+          801,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Junín",
+      "region": "Perú",
+      "escanos": 5,
+      "validos": 554940,
+      "a_candidaturas": 554940,
+      "candidaturas": [
+        [
+          "FP",
+          77453,
+          1
+        ],
+        [
+          "AN",
+          68616,
+          1
+        ],
+        [
+          "JP",
+          67102,
+          1
+        ],
+        [
+          "PCO",
+          52715,
+          1
+        ],
+        [
+          "PBG",
+          45670,
+          1
+        ],
+        [
+          "RP",
+          38553,
+          0
+        ],
+        [
+          "PAÍS",
+          30018,
+          0
+        ],
+        [
+          "PODEMOS",
+          29644,
+          0
+        ],
+        [
+          "FREPAP",
+          18707,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          15965,
+          0
+        ],
+        [
+          "APP",
+          15049,
+          0
+        ],
+        [
+          "ESPERANZA",
+          12352,
+          0
+        ],
+        [
+          "FYL",
+          10564,
+          0
+        ],
+        [
+          "PDU",
+          7073,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          6680,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          6496,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          6345,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          6071,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          5528,
+          0
+        ],
+        [
+          "MORADO",
+          5150,
+          0
+        ],
+        [
+          "APRA",
+          5062,
+          0
+        ],
+        [
+          "PDV",
+          4208,
+          0
+        ],
+        [
+          "SOMOS",
+          4077,
+          0
+        ],
+        [
+          "LP",
+          2289,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1943,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1911,
+          0
+        ],
+        [
+          "AVANZA",
+          1873,
+          0
+        ],
+        [
+          "FE",
+          1696,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1437,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1337,
+          0
+        ],
+        [
+          "PTE",
+          1212,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          1119,
+          0
+        ],
+        [
+          "PRIN",
+          607,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          418,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "La Libertad",
+      "region": "Perú",
+      "escanos": 7,
+      "validos": 840029,
+      "a_candidaturas": 840029,
+      "candidaturas": [
+        [
+          "FP",
+          143437,
+          3
+        ],
+        [
+          "UN CAMINO",
+          85998,
+          0
+        ],
+        [
+          "JP",
+          76799,
+          1
+        ],
+        [
+          "PBG",
+          74842,
+          1
+        ],
+        [
+          "RP",
+          62041,
+          1
+        ],
+        [
+          "PCO",
+          50252,
+          1
+        ],
+        [
+          "PAÍS",
+          48031,
+          0
+        ],
+        [
+          "APP",
+          40510,
+          0
+        ],
+        [
+          "APRA",
+          37798,
+          0
+        ],
+        [
+          "AN",
+          36374,
+          0
+        ],
+        [
+          "SICREO",
+          25072,
+          0
+        ],
+        [
+          "PODEMOS",
+          23817,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          23184,
+          0
+        ],
+        [
+          "FREPAP",
+          14283,
+          0
+        ],
+        [
+          "SOMOS",
+          12189,
+          0
+        ],
+        [
+          "ESPERANZA",
+          10508,
+          0
+        ],
+        [
+          "AVANZA",
+          9041,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          8732,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          7054,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          6604,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          5149,
+          0
+        ],
+        [
+          "MORADO",
+          4451,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          4308,
+          0
+        ],
+        [
+          "PDU",
+          4084,
+          0
+        ],
+        [
+          "LP",
+          3744,
+          0
+        ],
+        [
+          "PDV",
+          3319,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3246,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          3071,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          2646,
+          0
+        ],
+        [
+          "FYL",
+          2583,
+          0
+        ],
+        [
+          "FE",
+          2574,
+          0
+        ],
+        [
+          "PRIN",
+          1609,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          1360,
+          0
+        ],
+        [
+          "PDF",
+          1319,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Lambayeque",
+      "region": "Perú",
+      "escanos": 5,
+      "validos": 573418,
+      "a_candidaturas": 573418,
+      "candidaturas": [
+        [
+          "FP",
+          135760,
+          3
+        ],
+        [
+          "JP",
+          60783,
+          1
+        ],
+        [
+          "PBG",
+          57264,
+          1
+        ],
+        [
+          "RP",
+          44781,
+          0
+        ],
+        [
+          "PAÍS",
+          36688,
+          0
+        ],
+        [
+          "PCO",
+          36435,
+          0
+        ],
+        [
+          "APP",
+          32665,
+          0
+        ],
+        [
+          "AN",
+          25509,
+          0
+        ],
+        [
+          "APRA",
+          22077,
+          0
+        ],
+        [
+          "SOMOS",
+          18068,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          15740,
+          0
+        ],
+        [
+          "PODEMOS",
+          15108,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          11971,
+          0
+        ],
+        [
+          "ESPERANZA",
+          8193,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          5657,
+          0
+        ],
+        [
+          "FREPAP",
+          4879,
+          0
+        ],
+        [
+          "AVANZA",
+          4549,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          4338,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          4301,
+          0
+        ],
+        [
+          "MORADO",
+          3767,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          3270,
+          0
+        ],
+        [
+          "UN CAMINO",
+          3051,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          2981,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          2966,
+          0
+        ],
+        [
+          "PDV",
+          2850,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          2638,
+          0
+        ],
+        [
+          "LP",
+          1886,
+          0
+        ],
+        [
+          "PDF",
+          982,
+          0
+        ],
+        [
+          "FE",
+          947,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          941,
+          0
+        ],
+        [
+          "SALVEMOS",
+          897,
+          0
+        ],
+        [
+          "FYL",
+          817,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          659,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Lima Provincias",
+      "region": "Perú",
+      "escanos": 4,
+      "validos": 455023,
+      "a_candidaturas": 455023,
+      "candidaturas": [
+        [
+          "FP",
+          96965,
+          2
+        ],
+        [
+          "PCO",
+          45858,
+          1
+        ],
+        [
+          "PBG",
+          40552,
+          1
+        ],
+        [
+          "JP",
+          39251,
+          0
+        ],
+        [
+          "RP",
+          37477,
+          0
+        ],
+        [
+          "AN",
+          32129,
+          0
+        ],
+        [
+          "PAÍS",
+          31479,
+          0
+        ],
+        [
+          "SICREO",
+          13570,
+          0
+        ],
+        [
+          "FREPAP",
+          12139,
+          0
+        ],
+        [
+          "PODEMOS",
+          11867,
+          0
+        ],
+        [
+          "APP",
+          11748,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          11674,
+          0
+        ],
+        [
+          "ESPERANZA",
+          8019,
+          0
+        ],
+        [
+          "SOMOS",
+          6806,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          6148,
+          0
+        ],
+        [
+          "APRA",
+          5886,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          4771,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          4394,
+          0
+        ],
+        [
+          "PDU",
+          3630,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          3390,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          3379,
+          0
+        ],
+        [
+          "LP",
+          2983,
+          0
+        ],
+        [
+          "PDV",
+          2778,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          2677,
+          0
+        ],
+        [
+          "MORADO",
+          2195,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          2060,
+          0
+        ],
+        [
+          "FE",
+          1751,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1720,
+          0
+        ],
+        [
+          "PRIN",
+          1584,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1442,
+          0
+        ],
+        [
+          "AVANZA",
+          1363,
+          0
+        ],
+        [
+          "PDF",
+          1169,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          769,
+          0
+        ],
+        [
+          "SALVEMOS",
+          721,
+          0
+        ],
+        [
+          "FYL",
+          679,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Lima Metropolitana",
+      "region": "Perú",
+      "escanos": 32,
+      "validos": 4888294,
+      "a_candidaturas": 4888294,
+      "candidaturas": [
+        [
+          "RP",
+          900606,
+          9
+        ],
+        [
+          "PBG",
+          714968,
+          7
+        ],
+        [
+          "FP",
+          705994,
+          7
+        ],
+        [
+          "AN",
+          445150,
+          4
+        ],
+        [
+          "PCO",
+          378384,
+          4
+        ],
+        [
+          "PAÍS",
+          307047,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          204779,
+          0
+        ],
+        [
+          "JP",
+          144978,
+          1
+        ],
+        [
+          "SICREO",
+          138547,
+          0
+        ],
+        [
+          "APRA",
+          98857,
+          0
+        ],
+        [
+          "SOMOS",
+          86396,
+          0
+        ],
+        [
+          "FREPAP",
+          73401,
+          0
+        ],
+        [
+          "PODEMOS",
+          69860,
+          0
+        ],
+        [
+          "ESPERANZA",
+          62045,
+          0
+        ],
+        [
+          "APP",
+          61021,
+          0
+        ],
+        [
+          "LP",
+          55928,
+          0
+        ],
+        [
+          "AVANZA",
+          52486,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          46583,
+          0
+        ],
+        [
+          "MORADO",
+          39783,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          31492,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          30018,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          29642,
+          0
+        ],
+        [
+          "PDU",
+          27224,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          27022,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          24599,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          23797,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          20346,
+          0
+        ],
+        [
+          "PDV",
+          18241,
+          0
+        ],
+        [
+          "FYL",
+          10478,
+          0
+        ],
+        [
+          "FE",
+          9878,
+          0
+        ],
+        [
+          "UN CAMINO",
+          9318,
+          0
+        ],
+        [
+          "PRIN",
+          7851,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          6765,
+          0
+        ],
+        [
+          "PDF",
+          6634,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          6568,
+          0
+        ],
+        [
+          "PTE",
+          6268,
+          0
+        ],
+        [
+          "SALVEMOS",
+          5340,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Peruanos Residentes en el Extranjero",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 241416,
+      "a_candidaturas": 241416,
+      "candidaturas": [
+        [
+          "RP",
+          59981,
+          1
+        ],
+        [
+          "FP",
+          39169,
+          1
+        ],
+        [
+          "PBG",
+          26533,
+          0
+        ],
+        [
+          "PCO",
+          24542,
+          0
+        ],
+        [
+          "PAÍS",
+          22146,
+          0
+        ],
+        [
+          "AN",
+          19910,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          8983,
+          0
+        ],
+        [
+          "APRA",
+          4802,
+          0
+        ],
+        [
+          "UN CAMINO",
+          3222,
+          0
+        ],
+        [
+          "SICREO",
+          3140,
+          0
+        ],
+        [
+          "ESPERANZA",
+          3107,
+          0
+        ],
+        [
+          "FREPAP",
+          2135,
+          0
+        ],
+        [
+          "SOMOS",
+          2044,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          1947,
+          0
+        ],
+        [
+          "PDU",
+          1860,
+          0
+        ],
+        [
+          "MORADO",
+          1690,
+          0
+        ],
+        [
+          "PODEMOS",
+          1651,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1617,
+          0
+        ],
+        [
+          "APP",
+          1472,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          1460,
+          0
+        ],
+        [
+          "AVANZA",
+          1413,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1356,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          1242,
+          0
+        ],
+        [
+          "PDV",
+          1190,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1005,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          890,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          828,
+          0
+        ],
+        [
+          "FYL",
+          553,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          448,
+          0
+        ],
+        [
+          "PRIN",
+          440,
+          0
+        ],
+        [
+          "FE",
+          367,
+          0
+        ],
+        [
+          "SALVEMOS",
+          273,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Loreto",
+      "region": "Perú",
+      "escanos": 4,
+      "validos": 285773,
+      "a_candidaturas": 285773,
+      "candidaturas": [
+        [
+          "FP",
+          70136,
+          3
+        ],
+        [
+          "APP",
+          33404,
+          0
+        ],
+        [
+          "SOMOS",
+          29869,
+          0
+        ],
+        [
+          "JP",
+          23562,
+          1
+        ],
+        [
+          "RP",
+          20806,
+          0
+        ],
+        [
+          "PAÍS",
+          19299,
+          0
+        ],
+        [
+          "AN",
+          11520,
+          0
+        ],
+        [
+          "FREPAP",
+          11340,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          8608,
+          0
+        ],
+        [
+          "PCO",
+          8313,
+          0
+        ],
+        [
+          "PBG",
+          7771,
+          0
+        ],
+        [
+          "PODEMOS",
+          7333,
+          0
+        ],
+        [
+          "APRA",
+          3765,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          3148,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          2800,
+          0
+        ],
+        [
+          "FYL",
+          2481,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          2452,
+          0
+        ],
+        [
+          "MORADO",
+          2335,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          2117,
+          0
+        ],
+        [
+          "PDV",
+          2068,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          1977,
+          0
+        ],
+        [
+          "ESPERANZA",
+          1857,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1768,
+          0
+        ],
+        [
+          "LP",
+          1529,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          1278,
+          0
+        ],
+        [
+          "FE",
+          996,
+          0
+        ],
+        [
+          "AVANZA",
+          885,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          795,
+          0
+        ],
+        [
+          "SALVEMOS",
+          778,
+          0
+        ],
+        [
+          "UN CAMINO",
+          425,
+          0
+        ],
+        [
+          "PDF",
+          358,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Madre de Dios",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 68996,
+      "a_candidaturas": 68996,
+      "candidaturas": [
+        [
+          "JP",
+          16333,
+          2
+        ],
+        [
+          "PCO",
+          6932,
+          0
+        ],
+        [
+          "FP",
+          6673,
+          0
+        ],
+        [
+          "AN",
+          5686,
+          0
+        ],
+        [
+          "PBG",
+          4031,
+          0
+        ],
+        [
+          "APP",
+          3319,
+          0
+        ],
+        [
+          "FREPAP",
+          3074,
+          0
+        ],
+        [
+          "AVANZA",
+          2577,
+          0
+        ],
+        [
+          "ESPERANZA",
+          2283,
+          0
+        ],
+        [
+          "PAÍS",
+          2266,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          1661,
+          0
+        ],
+        [
+          "RP",
+          1642,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          1556,
+          0
+        ],
+        [
+          "PODEMOS",
+          1466,
+          0
+        ],
+        [
+          "SOMOS",
+          1336,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          1171,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          989,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          920,
+          0
+        ],
+        [
+          "APRA",
+          918,
+          0
+        ],
+        [
+          "PDU",
+          876,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          805,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          747,
+          0
+        ],
+        [
+          "PDV",
+          413,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          274,
+          0
+        ],
+        [
+          "FYL",
+          236,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          161,
+          0
+        ],
+        [
+          "LP",
+          160,
+          0
+        ],
+        [
+          "UN CAMINO",
+          137,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          123,
+          0
+        ],
+        [
+          "PDF",
+          119,
+          0
+        ],
+        [
+          "SALVEMOS",
+          112,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Moquegua",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 92788,
+      "a_candidaturas": 92788,
+      "candidaturas": [
+        [
+          "JP",
+          14195,
+          1
+        ],
+        [
+          "PBG",
+          10477,
+          1
+        ],
+        [
+          "AN",
+          10175,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          8593,
+          0
+        ],
+        [
+          "RP",
+          5752,
+          0
+        ],
+        [
+          "ESPERANZA",
+          5405,
+          0
+        ],
+        [
+          "FP",
+          5036,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          4629,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3856,
+          0
+        ],
+        [
+          "PAÍS",
+          3209,
+          0
+        ],
+        [
+          "PODEMOS",
+          2971,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          2350,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          2244,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          1895,
+          0
+        ],
+        [
+          "SOMOS",
+          1748,
+          0
+        ],
+        [
+          "APP",
+          1732,
+          0
+        ],
+        [
+          "FREPAP",
+          1616,
+          0
+        ],
+        [
+          "PDU",
+          1374,
+          0
+        ],
+        [
+          "APRA",
+          1103,
+          0
+        ],
+        [
+          "PRIN",
+          1031,
+          0
+        ],
+        [
+          "UN CAMINO",
+          533,
+          0
+        ],
+        [
+          "PDV",
+          526,
+          0
+        ],
+        [
+          "FYL",
+          524,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          478,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          469,
+          0
+        ],
+        [
+          "LP",
+          404,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          266,
+          0
+        ],
+        [
+          "PDF",
+          197,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Pasco",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 85258,
+      "a_candidaturas": 85258,
+      "candidaturas": [
+        [
+          "FP",
+          16244,
+          2
+        ],
+        [
+          "PODEMOS",
+          10089,
+          0
+        ],
+        [
+          "AN",
+          7710,
+          0
+        ],
+        [
+          "APP",
+          7702,
+          0
+        ],
+        [
+          "SOMOS",
+          7418,
+          0
+        ],
+        [
+          "RP",
+          7367,
+          0
+        ],
+        [
+          "PCO",
+          7196,
+          0
+        ],
+        [
+          "ESPERANZA",
+          5201,
+          0
+        ],
+        [
+          "FREPAP",
+          3819,
+          0
+        ],
+        [
+          "PAÍS",
+          2039,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          1694,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1330,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          1301,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          1219,
+          0
+        ],
+        [
+          "MORADO",
+          670,
+          0
+        ],
+        [
+          "PDV",
+          667,
+          0
+        ],
+        [
+          "APRA",
+          647,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          636,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          600,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          455,
+          0
+        ],
+        [
+          "AVANZA",
+          284,
+          0
+        ],
+        [
+          "LP",
+          255,
+          0
+        ],
+        [
+          "FYL",
+          228,
+          0
+        ],
+        [
+          "UN CAMINO",
+          204,
+          0
+        ],
+        [
+          "PRIN",
+          170,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          113,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Piura",
+      "region": "Perú",
+      "escanos": 7,
+      "validos": 679503,
+      "a_candidaturas": 679503,
+      "candidaturas": [
+        [
+          "FP",
+          193649,
+          4
+        ],
+        [
+          "PBG",
+          57531,
+          1
+        ],
+        [
+          "PAÍS",
+          54219,
+          0
+        ],
+        [
+          "RP",
+          50076,
+          1
+        ],
+        [
+          "PCO",
+          44771,
+          1
+        ],
+        [
+          "AN",
+          36190,
+          0
+        ],
+        [
+          "PODEMOS",
+          35104,
+          0
+        ],
+        [
+          "APP",
+          30669,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          23614,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          20686,
+          0
+        ],
+        [
+          "SOMOS",
+          16238,
+          0
+        ],
+        [
+          "SICREO",
+          15041,
+          0
+        ],
+        [
+          "APRA",
+          14469,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          9309,
+          0
+        ],
+        [
+          "ESPERANZA",
+          9123,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          7158,
+          0
+        ],
+        [
+          "PDU",
+          6819,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          6270,
+          0
+        ],
+        [
+          "FREPAP",
+          5926,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          5678,
+          0
+        ],
+        [
+          "UN CAMINO",
+          4689,
+          0
+        ],
+        [
+          "AVANZA",
+          3923,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          3826,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          3622,
+          0
+        ],
+        [
+          "LP",
+          3173,
+          0
+        ],
+        [
+          "PDV",
+          2912,
+          0
+        ],
+        [
+          "MORADO",
+          2412,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          2390,
+          0
+        ],
+        [
+          "PRIN",
+          2188,
+          0
+        ],
+        [
+          "FYL",
+          1942,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1904,
+          0
+        ],
+        [
+          "FE",
+          1521,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          1256,
+          0
+        ],
+        [
+          "PDF",
+          1205,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Puno",
+      "region": "Perú",
+      "escanos": 5,
+      "validos": 572533,
+      "a_candidaturas": 572533,
+      "candidaturas": [
+        [
+          "JP",
+          146360,
+          3
+        ],
+        [
+          "PCO",
+          84766,
+          1
+        ],
+        [
+          "AN",
+          69756,
+          1
+        ],
+        [
+          "COOPERACIÓN",
+          50003,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          34499,
+          0
+        ],
+        [
+          "PBG",
+          21313,
+          0
+        ],
+        [
+          "ESPERANZA",
+          21007,
+          0
+        ],
+        [
+          "FP",
+          16099,
+          0
+        ],
+        [
+          "FREPAP",
+          14573,
+          0
+        ],
+        [
+          "RP",
+          10516,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          10488,
+          0
+        ],
+        [
+          "PDU",
+          10376,
+          0
+        ],
+        [
+          "APP",
+          10268,
+          0
+        ],
+        [
+          "PAÍS",
+          9140,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          8535,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          8231,
+          0
+        ],
+        [
+          "SOMOS",
+          8207,
+          0
+        ],
+        [
+          "PODEMOS",
+          8026,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          4829,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          4747,
+          0
+        ],
+        [
+          "PDV",
+          4379,
+          0
+        ],
+        [
+          "FYL",
+          1965,
+          0
+        ],
+        [
+          "PDF",
+          1831,
+          0
+        ],
+        [
+          "PRIN",
+          1729,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          1690,
+          0
+        ],
+        [
+          "APRA",
+          1670,
+          0
+        ],
+        [
+          "PTE",
+          1610,
+          0
+        ],
+        [
+          "AVANZA",
+          1423,
+          0
+        ],
+        [
+          "LP",
+          1371,
+          0
+        ],
+        [
+          "SALVEMOS",
+          1244,
+          0
+        ],
+        [
+          "UN CAMINO",
+          804,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          782,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          296,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "San Martín",
+      "region": "Perú",
+      "escanos": 4,
+      "validos": 316517,
+      "a_candidaturas": 316517,
+      "candidaturas": [
+        [
+          "JP",
+          70377,
+          2
+        ],
+        [
+          "FP",
+          64153,
+          2
+        ],
+        [
+          "PCO",
+          31298,
+          0
+        ],
+        [
+          "RP",
+          23736,
+          0
+        ],
+        [
+          "APP",
+          17083,
+          0
+        ],
+        [
+          "PBG",
+          13275,
+          0
+        ],
+        [
+          "AN",
+          13259,
+          0
+        ],
+        [
+          "AVANZA",
+          10752,
+          0
+        ],
+        [
+          "PAÍS",
+          8731,
+          0
+        ],
+        [
+          "PODEMOS",
+          8098,
+          0
+        ],
+        [
+          "SOMOS",
+          7670,
+          0
+        ],
+        [
+          "APRA",
+          4594,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          4438,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          3881,
+          0
+        ],
+        [
+          "FREPAP",
+          3662,
+          0
+        ],
+        [
+          "MORADO",
+          3568,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          3090,
+          0
+        ],
+        [
+          "PDU",
+          3086,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          3057,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          2870,
+          0
+        ],
+        [
+          "ESPERANZA",
+          2579,
+          0
+        ],
+        [
+          "PRIN",
+          2315,
+          0
+        ],
+        [
+          "PDV",
+          2187,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1912,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1359,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          1307,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1111,
+          0
+        ],
+        [
+          "FE",
+          961,
+          0
+        ],
+        [
+          "FYL",
+          895,
+          0
+        ],
+        [
+          "SALVEMOS",
+          657,
+          0
+        ],
+        [
+          "PDF",
+          556,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Tacna",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 195333,
+      "a_candidaturas": 195333,
+      "candidaturas": [
+        [
+          "JP",
+          24438,
+          1
+        ],
+        [
+          "PCO",
+          24171,
+          1
+        ],
+        [
+          "PBG",
+          22137,
+          0
+        ],
+        [
+          "AN",
+          21547,
+          0
+        ],
+        [
+          "RP",
+          11333,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          11323,
+          0
+        ],
+        [
+          "FP",
+          10236,
+          0
+        ],
+        [
+          "PAÍS",
+          9354,
+          0
+        ],
+        [
+          "ESPERANZA",
+          8476,
+          0
+        ],
+        [
+          "PODEMOS",
+          7511,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          6844,
+          0
+        ],
+        [
+          "SICREO",
+          6547,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          4275,
+          0
+        ],
+        [
+          "FREPAP",
+          3847,
+          0
+        ],
+        [
+          "APP",
+          3709,
+          0
+        ],
+        [
+          "AVANZA",
+          3319,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          3066,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          2277,
+          0
+        ],
+        [
+          "APRA",
+          2208,
+          0
+        ],
+        [
+          "SOMOS",
+          1602,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          1568,
+          0
+        ],
+        [
+          "PDV",
+          909,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          904,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          887,
+          0
+        ],
+        [
+          "FYL",
+          796,
+          0
+        ],
+        [
+          "LP",
+          719,
+          0
+        ],
+        [
+          "UN CAMINO",
+          565,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          533,
+          0
+        ],
+        [
+          "PDF",
+          232,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Tumbes",
+      "region": "Perú",
+      "escanos": 2,
+      "validos": 84469,
+      "a_candidaturas": 84469,
+      "candidaturas": [
+        [
+          "FP",
+          21114,
+          2
+        ],
+        [
+          "RP",
+          8742,
+          0
+        ],
+        [
+          "APP",
+          7712,
+          0
+        ],
+        [
+          "PAÍS",
+          6987,
+          0
+        ],
+        [
+          "JP",
+          6369,
+          0
+        ],
+        [
+          "PODEMOS",
+          4611,
+          0
+        ],
+        [
+          "AN",
+          4274,
+          0
+        ],
+        [
+          "PBG",
+          4245,
+          0
+        ],
+        [
+          "SOMOS",
+          4186,
+          0
+        ],
+        [
+          "APRA",
+          2104,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          1908,
+          0
+        ],
+        [
+          "FE",
+          1779,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          1563,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          1406,
+          0
+        ],
+        [
+          "FREPAP",
+          1235,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          1168,
+          0
+        ],
+        [
+          "PDV",
+          908,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          888,
+          0
+        ],
+        [
+          "MORADO",
+          602,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          594,
+          0
+        ],
+        [
+          "LP",
+          519,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          353,
+          0
+        ],
+        [
+          "UN CAMINO",
+          304,
+          0
+        ],
+        [
+          "SALVEMOS",
+          290,
+          0
+        ],
+        [
+          "AVANZA",
+          230,
+          0
+        ],
+        [
+          "FYL",
+          226,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          152,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Callao",
+      "region": "Perú",
+      "escanos": 4,
+      "validos": 479523,
+      "a_candidaturas": 479523,
+      "candidaturas": [
+        [
+          "FP",
+          87806,
+          2
+        ],
+        [
+          "PBG",
+          73936,
+          1
+        ],
+        [
+          "RP",
+          71854,
+          1
+        ],
+        [
+          "PAÍS",
+          44593,
+          0
+        ],
+        [
+          "PCO",
+          37052,
+          0
+        ],
+        [
+          "AN",
+          35664,
+          0
+        ],
+        [
+          "PRIMERO LA GENTE",
+          21962,
+          0
+        ],
+        [
+          "JP",
+          15653,
+          0
+        ],
+        [
+          "APRA",
+          9845,
+          0
+        ],
+        [
+          "SOMOS",
+          7320,
+          0
+        ],
+        [
+          "PODEMOS",
+          6548,
+          0
+        ],
+        [
+          "ESPERANZA",
+          6462,
+          0
+        ],
+        [
+          "AVANZA",
+          6374,
+          0
+        ],
+        [
+          "APP",
+          6061,
+          0
+        ],
+        [
+          "FREPAP",
+          6024,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          4440,
+          0
+        ],
+        [
+          "LP",
+          4109,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          4018,
+          0
+        ],
+        [
+          "PATRIÓTICO",
+          3724,
+          0
+        ],
+        [
+          "MORADO",
+          3596,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          3519,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          2923,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          2497,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          2304,
+          0
+        ],
+        [
+          "PDV",
+          2166,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          1996,
+          0
+        ],
+        [
+          "PTE",
+          1364,
+          0
+        ],
+        [
+          "UN CAMINO",
+          1097,
+          0
+        ],
+        [
+          "FYL",
+          1067,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          913,
+          0
+        ],
+        [
+          "PRIN",
+          901,
+          0
+        ],
+        [
+          "FE",
+          757,
+          0
+        ],
+        [
+          "SALVEMOS",
+          582,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          396,
+          0
+        ]
+      ]
+    },
+    {
+      "nombre": "Ucayali",
+      "region": "Perú",
+      "escanos": 3,
+      "validos": 187722,
+      "a_candidaturas": 187722,
+      "candidaturas": [
+        [
+          "FP",
+          51879,
+          2
+        ],
+        [
+          "JP",
+          21153,
+          1
+        ],
+        [
+          "PCO",
+          13228,
+          0
+        ],
+        [
+          "PAÍS",
+          11975,
+          0
+        ],
+        [
+          "RP",
+          11432,
+          0
+        ],
+        [
+          "SOMOS",
+          10122,
+          0
+        ],
+        [
+          "FREPAP",
+          8973,
+          0
+        ],
+        [
+          "PODEMOS",
+          8338,
+          0
+        ],
+        [
+          "PBG",
+          8032,
+          0
+        ],
+        [
+          "AN",
+          7743,
+          0
+        ],
+        [
+          "PERÚ PRIMERO",
+          5485,
+          0
+        ],
+        [
+          "APP",
+          3761,
+          0
+        ],
+        [
+          "PROGRESEMOS",
+          3049,
+          0
+        ],
+        [
+          "ESPERANZA",
+          2912,
+          0
+        ],
+        [
+          "PERÚ LIBRE",
+          2820,
+          0
+        ],
+        [
+          "PDU",
+          2487,
+          0
+        ],
+        [
+          "AVANZA",
+          2204,
+          0
+        ],
+        [
+          "APRA",
+          2086,
+          0
+        ],
+        [
+          "VENCEREMOS",
+          1682,
+          0
+        ],
+        [
+          "COOPERACIÓN",
+          1625,
+          0
+        ],
+        [
+          "PDV",
+          1110,
+          0
+        ],
+        [
+          "UNIDAD NACIONAL",
+          818,
+          0
+        ],
+        [
+          "FYL",
+          735,
+          0
+        ],
+        [
+          "FE",
+          693,
+          0
+        ],
+        [
+          "INTEGRIDAD",
+          662,
+          0
+        ],
+        [
+          "LP",
+          614,
+          0
+        ],
+        [
+          "PERÚ ACCIÓN",
+          554,
+          0
+        ],
+        [
+          "UN CAMINO",
+          489,
+          0
+        ],
+        [
+          "PERÚ MODERNO",
+          424,
+          0
+        ],
+        [
+          "PRIN",
+          407,
+          0
+        ],
+        [
+          "PDF",
+          230,
+          0
+        ]
+      ]
+    }
+  ]
+};
+</script>
+<script>
+/* Algoritmos de reparto del simulador electoral. Funciones puras, sin DOM: en el navegador quedan en
+   window.Algoritmo. La aritmética de cocientes es exacta con enteros (comparación cruzada). La valla
+   nacional peruana exige simultáneamente 5 % de voto válido y 7 escaños preliminares. La barrera local
+   es un control separado para escenarios hipotéticos. La barrera local va en décimas: 3 % → 30.
+   Sirve para cualquier país cuyos datos sigan el formato documentado en el bloque DATOS de la página. Modos:
+   "base" (las circunscripciones de los datos), "region" (sus agrupaciones intermedias) y "unica" (todo el país). */
+(function (raiz) {
+  "use strict";
+
+  const DIVISOR = { dhondt: (k) => k + 1, sainte_lague: (k) => 2 * k + 1 };
+
+  function entra(votos, validos, barreraDecimas) {
+    return votos * 1000 >= barreraDecimas * validos;
+  }
+
+  /* Circunscripciones de cada modo: [{nombre, M, validos, cands: [{clave, votos}], reales}] */
+  function distritos(datos, modo, nombreUnica) {
+    const grupo = (s) => datos.partidos[s].grupo;
+    if (modo === "base") {
+      return datos.circunscripciones.map((p) => ({
+        nombre: p.nombre, M: p.escanos, validos: p.validos,
+        cands: p.candidaturas.map(([s, v]) => ({ clave: s, votos: v })),
+        reales: Object.fromEntries(p.candidaturas.filter((c) => c[2] > 0).map(([s, , e]) => [s, e])),
+      }));
+    }
+    const acc = new Map();
+    for (const p of datos.circunscripciones) {
+      const k = modo === "region" ? p.region : (nombreUnica || "Total");
+      if (!acc.has(k)) acc.set(k, { nombre: k, M: 0, validos: 0, votos: new Map(), reales: {} });
+      const d = acc.get(k);
+      d.M += p.escanos;
+      d.validos += p.validos;
+      for (const [s, v, e] of p.candidaturas) {
+        const g = grupo(s);
+        d.votos.set(g, (d.votos.get(g) || 0) + v);
+        if (e) d.reales[g] = (d.reales[g] || 0) + e;
+      }
+    }
+    return [...acc.values()].map((d) => ({
+      nombre: d.nombre, M: d.M, validos: d.validos, reales: d.reales,
+      cands: [...d.votos].map(([clave, votos]) => ({ clave, votos })),
+    }));
+  }
+
+  function porDivisores(cands, M, formula) {
+    const div = DIVISOR[formula];
+    const coc = [];
+    for (const c of cands) for (let k = 0; k < M; k++) coc.push({ clave: c.clave, votos: c.votos, n: k + 1, div: div(k) });
+    coc.sort((a, b) => (b.votos * a.div - a.votos * b.div) || (b.votos - a.votos) || a.clave.localeCompare(b.clave, "es"));
+    const escanos = {};
+    coc.slice(0, M).forEach((q, i) => { q.orden = i + 1; escanos[q.clave] = (escanos[q.clave] || 0) + 1; });
+    const ultimo = coc[M - 1], siguiente = coc[M];
+    const empate = !!(ultimo && siguiente && ultimo.votos * siguiente.div === siguiente.votos * ultimo.div);
+    return { escanos, cocientes: coc, ultimo, siguiente, empate };
+  }
+
+  function porCuota(cands, M, formula) {
+    const V = cands.reduce((s, c) => s + c.votos, 0);
+    // Hare: cuota V/M; se trabaja con votos·M para que los restos sean enteros. Droop: entero(V/(M+1)) + 1.
+    const q = formula === "hare" ? null : Math.floor(V / (M + 1)) + 1;
+    const filas = cands.map((c) => {
+      const enteros = q === null ? Math.floor((c.votos * M) / V) : Math.floor(c.votos / q);
+      const resto = q === null ? c.votos * M - enteros * V : c.votos - enteros * q; // Hare: resto × M
+      return { clave: c.clave, votos: c.votos, enteros, resto, extra: 0 };
+    });
+    const falta = M - filas.reduce((s, f) => s + f.enteros, 0);
+    const porResto = [...filas].sort((a, b) => (b.resto - a.resto) || (b.votos - a.votos) || a.clave.localeCompare(b.clave, "es"));
+    porResto.slice(0, falta).forEach((f, i) => { f.extra = 1; f.ordenResto = i + 1; });
+    const empate = falta > 0 && falta < porResto.length && porResto[falta - 1].resto === porResto[falta].resto;
+    const escanos = {};
+    for (const f of filas) if (f.enteros + f.extra) escanos[f.clave] = f.enteros + f.extra;
+    return { escanos, filas, falta, V, M, cuota: q === null ? { num: V, den: M } : { num: q, den: 1 }, empate };
+  }
+
+  function porMayoria(cands, M) {
+    const orden = [...cands].sort((a, b) => (b.votos - a.votos) || a.clave.localeCompare(b.clave, "es"));
+    const ganador = orden[0];
+    return { escanos: { [ganador.clave]: M }, ganador, empate: !!(orden[1] && orden[0].votos === orden[1].votos) };
+  }
+
+  /* Reparte M escaños tras el filtro nacional opcional y la barrera local hipotética. */
+  function repartir(d, formula, barreraDecimas, elegiblesNacionales = null, grupo = (s) => s) {
+    const cands = d.cands.map((c) => {
+      const superaVallaNacional = elegiblesNacionales === null || elegiblesNacionales.has(grupo(c.clave));
+      const superaBarreraLocal = entra(c.votos, d.validos, barreraDecimas);
+      return { ...c, superaVallaNacional, superaBarreraLocal, entra: superaVallaNacional && superaBarreraLocal };
+    })
+      .sort((a, b) => b.votos - a.votos);
+    const dentro = cands.filter((c) => c.entra);
+    let traza = { escanos: {} };
+    if (dentro.length) {
+      if (formula in DIVISOR) traza = porDivisores(dentro, d.M, formula);
+      else if (formula === "mayoritaria") traza = porMayoria(dentro, d.M);
+      else traza = porCuota(dentro, d.M, formula);
+    }
+    return { ...d, cands, formula, barreraDecimas, ...traza };
+  }
+
+  function simular(datos, modo, formula, barreraDecimas, nombreUnica, aplicarVallaNacional = false) {
+    const grupo = (s) => datos.partidos[s].grupo;
+    const ds = distritos(datos, modo, nombreUnica);
+    const votos = votosNacionales(datos);
+    const validosNacionales = Object.values(votos).reduce((s, v) => s + v, 0);
+    const preliminar = ds.map((d) => repartir(d, formula, 0));
+    const escanosPreliminares = {};
+    for (const r of preliminar) for (const [k, e] of Object.entries(r.escanos)) {
+      const g = modo === "base" ? grupo(k) : k;
+      escanosPreliminares[g] = (escanosPreliminares[g] || 0) + e;
+    }
+    const filasValla = Object.entries(votos).map(([clave, v]) => {
+      const preliminares = escanosPreliminares[clave] || 0;
+      const superaVotos = v * 100 >= validosNacionales * 5;
+      const superaEscanos = preliminares >= 7;
+      return { clave, votos: v, preliminares, superaVotos, superaEscanos, elegible: superaVotos && superaEscanos };
+    }).sort((a, b) => b.votos - a.votos);
+    const elegibles = new Set(filasValla.filter((p) => p.elegible).map((p) => p.clave));
+    const valla = {
+      activa: aplicarVallaNacional,
+      validos: validosNacionales,
+      umbralVotos: Math.ceil(validosNacionales * 0.05),
+      minimoEscanos: 7,
+      totalEscanos: ds.reduce((s, d) => s + d.M, 0),
+      totalOrganizaciones: filasValla.length,
+      elegibles: [...elegibles],
+      partidos: filasValla,
+    };
+    const filtro = aplicarVallaNacional ? elegibles : null;
+    const resultado = ds.map((d) => repartir(d, formula, barreraDecimas, filtro, grupo));
+    const escanosTrasFiltros = {};
+    for (const r of resultado) for (const [k, e] of Object.entries(r.escanos)) {
+      const g = modo === "base" ? grupo(k) : k;
+      escanosTrasFiltros[g] = (escanosTrasFiltros[g] || 0) + e;
+    }
+    for (const p of filasValla) p.trasFiltros = escanosTrasFiltros[p.clave] || 0;
+    const total = {};
+    for (const r of resultado) {
+      for (const [clave, e] of Object.entries(r.escanos)) {
+        const g = modo === "base" ? datos.partidos[clave].grupo : clave;
+        if (e) total[g] = (total[g] || 0) + e;
+      }
+    }
+    return { modo, formula, barreraDecimas, valla, distritos: resultado, total };
+  }
+
+  function votosNacionales(datos) {
+    const t = {};
+    for (const p of datos.circunscripciones) for (const [s, v] of p.candidaturas) {
+      const g = datos.partidos[s].grupo;
+      t[g] = (t[g] || 0) + v;
+    }
+    return t;
+  }
+
+  function escanosReales(datos) {
+    const t = {};
+    for (const p of datos.circunscripciones) for (const [s, , e] of p.candidaturas) {
+      const g = datos.partidos[s].grupo;
+      if (e) t[g] = (t[g] || 0) + e;
+    }
+    return t;
+  }
+
+  /* Gallagher (mínimos cuadrados) y número efectivo de partidos, sobre los votos a candidaturas. */
+  function indices(datos, total) {
+    const vn = votosNacionales(datos);
+    const V = Object.values(vn).reduce((s, v) => s + v, 0);
+    const S = Object.values(total).reduce((s, e) => s + e, 0);
+    const claves = new Set([...Object.keys(vn), ...Object.keys(total)]);
+    let suma = 0;
+    for (const k of claves) {
+      const d = (100 * (vn[k] || 0)) / V - (S ? (100 * (total[k] || 0)) / S : 0);
+      suma += d * d;
+    }
+    const nep = (xs, T) => 1 / xs.reduce((s, x) => s + (x / T) ** 2, 0);
+    return {
+      gallagher: Math.sqrt(suma / 2),
+      nepVotos: nep(Object.values(vn), V),
+      nepEscanos: S ? nep(Object.values(total).filter((e) => e > 0), S) : 0,
+    };
+  }
+
+  const Algoritmo = { entra, distritos, repartir, simular, votosNacionales, escanosReales, indices };
+  if (typeof module !== "undefined" && module.exports) module.exports = Algoritmo;
+  else raiz.Algoritmo = Algoritmo;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
+/* Interfaz del simulador: lee window.CONFIG y window.DATOS, llama a window.Algoritmo y pinta el resultado, la
+   calculadora de mayorías y la hoja de reparto de una circunscripción. Sirve para cualquier país: todo lo que
+   depende de unas elecciones concretas está en CONFIG y DATOS. Los textos de los datos entran con textContent. */
+(function () {
+  "use strict";
+  const A = window.Algoritmo, D = window.DATOS, C = window.CONFIG;
+  const FORMULA = { dhondt: "D'Hondt", sainte_lague: "Sainte-Laguë", hare: "Hare", droop: "Droop", mayoritaria: "mayoritaria" };
+  const N = C.niveles;
+  const REAL = { modo: C.real.modo, formula: C.real.formula, barrera: Math.round(C.real.barrera * 10), vallaPeruana: Boolean(C.real.vallaPeruana) };
+  const TOTAL = D.circunscripciones.reduce((s, c) => s + c.escanos, 0);
+  const MAYORIA = Math.floor(TOTAL / 2) + 1;
+  const MODOS = ["base", "region", "unica"].filter((m) => N[m]);
+  const PRESETS = C.coaliciones || [];
+  const primera = D.circunscripciones.find((c) => c.nombre === C.distritoInicial) || D.circunscripciones[0];
+  const estado = {
+    ...REAL,
+    distrito: { base: primera.nombre, region: primera.region, unica: C.pais },
+    coalicion: new Set(PRESETS.length ? PRESETS[0].partidos : []), preset: PRESETS.length ? 0 : null,
+  };
+
+  const VOTOS = A.votosNacionales(D);
+  const V = Object.values(VOTOS).reduce((s, v) => s + v, 0);
+  const REALES = A.escanosReales(D);
+  const IX_REAL = A.indices(D, REALES);
+  const ORDEN = Object.keys(VOTOS).sort((a, b) => VOTOS[b] - VOTOS[a]);
+  const NOMBRE = {};
+  for (const [s, p] of Object.entries(D.partidos)) if (s === p.grupo || !NOMBRE[p.grupo]) NOMBRE[p.grupo] = p.nombre;
+  let ultimo = null;
+
+  const $ = (sel) => document.querySelector(sel);
+  function el(tag, attrs, ...hijos) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k === "checked" || k === "value" || k === "type" || k === "id" || k === "name") n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    for (const h of hijos) if (h !== null && h !== undefined && h !== false) n.append(h instanceof Node ? h : String(h));
+    return n;
+  }
+  function fmt(x, dec = 0) {
+    const [ent, frac] = Math.abs(x).toFixed(dec).split(".");
+    const signo = x < 0 && Number(Math.abs(x).toFixed(dec)) !== 0 ? "−" : "";
+    return signo + ent.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (frac ? "," + frac : "");
+  }
+  const mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const firmado = (n) => (n > 0 ? "+" + n : n < 0 ? "−" + Math.abs(n) : "0");
+  const pct = (x, dec = 2) => fmt(100 * x, dec) + " %";
+  const barreraTexto = (b) => fmt(b / 10, b % 10 ? 1 : 0) + " %";
+  const esReal = () => estado.modo === REAL.modo && estado.formula === REAL.formula && estado.barrera === REAL.barrera && estado.vallaPeruana === REAL.vallaPeruana;
+  const nombreModo = (m) => (m === "unica" ? N.unica.etiqueta.toLowerCase() : N[m].plural);
+  const nb = (s) => String(s || "").replace(/(\d) %/g, "$1\u00a0%"); // que «3 %» no se parta en dos líneas
+
+  /* ---------- textos fijos de la configuración ---------- */
+  function pintarTextos() {
+    document.title = C.titulo;
+    $("#antetitulo").textContent = C.antetitulo;
+    $("#titulo-pagina").textContent = C.titulo;
+    $("#t-resultado").textContent = mayus(C.camara) + " que sale";
+    $("#nota-barrera").textContent = nb(C.barreraNota);
+    $("#mayoria-etiqueta").textContent = `Mayoría absoluta: ${MAYORIA} de ${TOTAL}`;
+    $("#grafico-pie").textContent = `Escaños por partido. La marca roja es el reparto exacto: el porcentaje de votos de cada partido aplicado a los ${TOTAL} escaños. Los partidos sin escaño en ninguno de los dos repartos no aparecen; están en la tabla.`;
+    const campo = $("#campo-modo");
+    campo.replaceChildren();
+    for (const m of MODOS) {
+      const r = el("input", { type: "radio", name: "modo", id: "modo-" + m, value: m });
+      r.addEventListener("change", () => { estado.modo = m; render(); });
+      campo.append(el("label", { class: "opcion" }, r, el("span", null, el("b", { text: N[m].etiqueta }), el("small", { text: nb(N[m].descripcion) }))));
+    }
+    const atajos = $("#atajos");
+    // Reconstruir desde CONFIG evita conservar botones estáticos o duplicados.
+    atajos.replaceChildren();
+    PRESETS.forEach((p, i) => atajos.append(boton(p.nombre, i, p.partidos)));
+    atajos.append(boton("Vaciar", "vacio", []));
+    const pie = $("#pie");
+    pie.prepend(el("p", null, el("strong", { text: "Datos: " }), nb(C.fuente + " " + (C.notas[0] || ""))), ...C.notas.slice(1).map((n) => el("p", { text: nb(n) })));
+  }
+  function boton(texto, clave, partidos) {
+    const b = el("button", { type: "button", "aria-pressed": "false", text: texto });
+    b.dataset.preset = String(clave);
+    b.addEventListener("click", () => {
+      estado.coalicion = new Set(partidos);
+      estado.preset = clave;
+      pintarMayorias(ultimo);
+    });
+    return b;
+  }
+
+  /* ---------- comprobación: con las reglas reales, ¿salen los escaños oficiales? ---------- */
+  function pintarComprobacion() {
+    const sim = A.simular(D, REAL.modo, REAL.formula, REAL.barrera, C.pais, REAL.vallaPeruana);
+    const fallos = [];
+    if (REAL.modo === "base") {
+      for (const d of sim.distritos) {
+        const claves = new Set([...Object.keys(d.reales), ...Object.keys(d.escanos)]);
+        if ([...claves].some((k) => (d.reales[k] || 0) !== (d.escanos[k] || 0))) fallos.push(d.nombre);
+      }
+    } else {
+      const claves = new Set([...Object.keys(REALES), ...Object.keys(sim.total)]);
+      for (const k of claves) if ((REALES[k] || 0) !== (sim.total[k] || 0)) fallos.push(k);
+    }
+    const p = $("#comprobacion");
+    if (!fallos.length) {
+      p.className = "comprobacion si";
+      p.textContent = REAL.modo === "base"
+        ? `✓ Con las reglas reales salen los escaños oficiales de las ${sim.distritos.length} circunscripciones.`
+        : "✓ Con las reglas reales salen los escaños oficiales de cada partido.";
+    } else {
+      p.className = "comprobacion no";
+      p.textContent = `⚠ Con las reglas reales no salen los escaños oficiales en: ${fallos.slice(0, 6).join(", ")}${fallos.length > 6 ? "…" : ""}. Revisa los datos o las reglas.`;
+    }
+  }
+
+  /* ---------- pseudocódigo ---------- */
+  function pintarPseudo(sim) {
+    const Ms = sim.distritos.map((d) => d.M);
+    const minM = Math.min(...Ms), maxM = Math.max(...Ms), n = sim.distritos.length;
+    const B = barreraTexto(estado.barrera);
+    const nivel = N[estado.modo];
+    const entrada = estado.modo === "unica"
+      ? `Entrada: los votos de cada partido en todo el país. M = ${maxM}.`
+      : `Entrada: los votos de cada ${estado.modo === "base" ? "candidatura" : "partido"} en cada una de las ${n} circunscripciones` +
+        (nivel.detalle ? ` (${nivel.detalle})` : "") + `. M son los escaños de cada una: ${minM === maxM ? minM : `de ${minM} a ${maxM}`}.`;
+    const barreras = [];
+    if (estado.vallaPeruana) barreras.push(`Aplica primero la valla nacional: al menos el 5 % de los votos válidos y 7 escaños en el reparto preliminar; en este escenario la superan ${sim.valla.elegibles.length} de ${sim.valla.totalOrganizaciones} organizaciones.`);
+    else barreras.push("Valla nacional desactivada: participan todas las organizaciones antes del control local.");
+    if (estado.barrera) barreras.push(`Aplica además la barrera local hipotética del ${B} en cada circunscripción.`);
+    else barreras.push("Sin barrera local adicional.");
+    const pasos = {
+      dhondt: [...barreras, "Divide los votos de cada candidatura entre 1, 2, 3… hasta M.", "Ordena todos los cocientes de mayor a menor.", "Da un escaño a cada uno de los M cocientes más altos."],
+      sainte_lague: [...barreras, "Divide los votos de cada candidatura entre 1, 3, 5, 7…, los M primeros números impares.", "Ordena todos los cocientes de mayor a menor.", "Da un escaño a cada uno de los M cocientes más altos."],
+      hare: [...barreras, "Calcula la cuota: suma los votos de las candidaturas que quedan y divide entre M.", "Da a cada candidatura un escaño por cada cuota entera que contienen sus votos.", "Reparte los escaños que sobran, de uno en uno, a los restos más altos."],
+      droop: [...barreras, "Calcula la cuota: suma los votos de las candidaturas que quedan, divide entre M + 1, quédate con la parte entera y súmale 1.", "Da a cada candidatura un escaño por cada cuota entera que contienen sus votos.", "Reparte los escaños que sobran, de uno en uno, a los restos más altos."],
+      mayoritaria: [...barreras, "Busca la candidatura más votada.", "Dale los M escaños de la circunscripción."],
+    }[estado.formula];
+    $("#pseudo-entrada").textContent = entrada;
+    $("#pseudo-pasos").replaceChildren(...pasos.map((p) => el("li", { text: p })));
+    $("#pseudo-salida").textContent = estado.modo === "unica"
+      ? "Salida: los escaños de cada partido."
+      : "Salida: los escaños de cada candidatura en cada circunscripción, sumados para todo el país.";
+  }
+
+  /* ---------- particularidad peruana: valla nacional de voto y escaños ---------- */
+  function pintarValla(sim) {
+    const v = sim.valla;
+    const pasa = v.partidos.filter((p) => p.elegible).length;
+    const estadoValla = $("#valla-estado");
+    estadoValla.className = "comprobacion " + (estado.vallaPeruana ? "si" : "no");
+    estadoValla.textContent = estado.vallaPeruana
+      ? `Valla activa en este reparto: ${pasa} organizaciones habilitadas.`
+      : "Valla informativa: su filtro está desactivado; consulta quiénes pasarían en este escenario.";
+    const stat = (valor, etiqueta) => el("div", { class: "valla-stat" }, el("b", { text: valor }), el("span", { text: etiqueta }));
+    $("#valla-metricas").replaceChildren(
+      stat(fmt(v.validos), "votos válidos nacionales"),
+      stat(fmt(v.umbralVotos), "votos mínimos (5 %)"),
+      stat(`${pasa} / ${v.totalOrganizaciones}`, "organizaciones que cumplen ambas condiciones"),
+    );
+    const votoSinEscanos = v.partidos.filter((p) => p.superaVotos && !p.superaEscanos);
+    const escañosSinVoto = v.partidos.filter((p) => !p.superaVotos && p.superaEscanos);
+    const detalle = [];
+    if (votoSinEscanos.length) detalle.push("Pasa el 5 % y no llega a 7 escaños: " + votoSinEscanos.map((p) => `${NOMBRE[p.clave] || p.clave} (${pct(p.votos / v.validos)}, ${p.preliminares} escaños)`).join("; ") + ".");
+    if (escañosSinVoto.length) detalle.push("Llega a 7 escaños preliminares, pero no al 5 %: " + escañosSinVoto.map((p) => NOMBRE[p.clave] || p.clave).join(", ") + ".");
+    $("#valla-ejemplo").textContent = detalle.length
+      ? detalle.join(" ")
+      : "En este escenario, cada organización supera ambas condiciones o queda por debajo de las dos.";
+    $("#valla-resumen-tabla").textContent = `Comprobar las dos condiciones en las ${v.totalOrganizaciones} organizaciones`;
+    const cab = el("thead", null, el("tr", null, ...["Organización", "Votos", "% válidos", "Escaños preliminares", "≥ 5 %", "≥ 7", "Habilitada", "Tras los filtros"].map((t) => el("th", { scope: "col", text: t }))));
+    const filas = v.partidos.map((p) => el("tr", null,
+      el("td", { text: NOMBRE[p.clave] || p.clave }), el("td", { text: fmt(p.votos) }),
+      el("td", { text: pct(p.votos / v.validos) }), el("td", { text: String(p.preliminares) }),
+      el("td", { class: p.superaVotos ? "valla-ok" : "valla-no", text: p.superaVotos ? "Sí" : "No" }),
+      el("td", { class: p.superaEscanos ? "valla-ok" : "valla-no", text: p.superaEscanos ? "Sí" : "No" }),
+      el("td", { class: p.elegible ? "valla-ok" : "valla-no", text: p.elegible ? "Sí" : "No" }),
+      el("td", { class: p.trasFiltros ? "valla-ok" : "valla-no", text: String(p.trasFiltros) })));
+    $("#tabla-valla").replaceChildren(cab, el("tbody", null, ...filas));
+  }
+
+  /* ---------- cifras ---------- */
+  function pintarCifras(sim, ix) {
+    const cambian = Object.keys({ ...REALES, ...sim.total }).reduce((s, k) => s + Math.max(0, (sim.total[k] || 0) - (REALES[k] || 0)), 0);
+    const conEscano = Object.values(sim.total).filter((e) => e > 0).length;
+    const caja = (etq, valor, sub) => el("div", { class: "cifra-caja" }, el("span", { class: "etiqueta", text: etq }), el("span", { class: "valor", text: valor }), el("span", { class: "sub", text: sub }));
+    $("#cifras").replaceChildren(
+      caja("Cambian de manos", String(cambian), "Escaños, respecto al resultado real"),
+      caja("Desproporcionalidad", fmt(ix.gallagher, 1), `Índice de Gallagher; real ${fmt(IX_REAL.gallagher, 1)}; 0 es el reparto exacto`),
+      caja("Partidos efectivos", fmt(ix.nepEscanos, 2), `En escaños; real ${fmt(IX_REAL.nepEscanos, 2)}; en votos ${fmt(IX_REAL.nepVotos, 2)}`),
+      caja("Partidos con escaño", String(conEscano), `Real ${Object.keys(REALES).length}`),
+    );
+    const desc = (m, f, b, v) => `${mayus(nombreModo(m))}, ${FORMULA[f]}, ${v ? "valla peruana (5 % nacional y 7 escaños preliminares)" : "sin valla nacional"} y ${b ? "barrera local hipotética del " + barreraTexto(b) : "sin barrera local adicional"}`;
+    $("#resultado-etiqueta").textContent = esReal()
+      ? "Sistema real: " + desc(REAL.modo, REAL.formula, REAL.barrera, REAL.vallaPeruana).replace(/^./, (c) => c.toLowerCase())
+      : desc(estado.modo, estado.formula, estado.barrera, estado.vallaPeruana);
+  }
+
+  /* ---------- gráfico ---------- */
+  function pintarGrafico(sim) {
+    const claves = ORDEN.filter((k) => (REALES[k] || 0) > 0 || (sim.total[k] || 0) > 0);
+    const exacto = (k) => (TOTAL * VOTOS[k]) / V;
+    const maxV = Math.max(...claves.map((k) => Math.max(REALES[k] || 0, sim.total[k] || 0, exacto(k))));
+    const estrecho = ($("#filas").clientWidth || 600) < 480; // en el móvil, la mitad de marcas en el eje
+    const base = maxV > 400 ? 100 : maxV > 200 ? 50 : maxV > 60 ? 25 : maxV > 24 ? 10 : 5;
+    const paso = base * (estrecho ? 2 : 1);
+    const tope = Math.ceil(maxV / paso) * paso, n = tope / paso;
+    const filas = claves.map((k) => {
+      const r = REALES[k] || 0, s = sim.total[k] || 0, e = exacto(k);
+      const pista = el("div", { class: "pista" });
+      pista.style.setProperty("--paso", 100 / n + "%");
+      const bReal = el("i", { class: "real" }); bReal.style.width = (100 * r) / tope + "%";
+      const bSim = el("i", { class: "sim" }); bSim.style.width = (100 * s) / tope + "%";
+      const bEx = el("i", { class: "exacto" }); bEx.style.left = `calc(${(100 * e) / tope}% - 1px)`;
+      pista.append(bReal, bSim, bEx);
+      const dif = s - r;
+      const fila = el("div", { class: "fila-grafico", tabindex: "0", role: "listitem",
+        "aria-label": `${k}: ${s} escaños con este algoritmo, ${r} reales, ${fmt(e, 1)} en el reparto exacto` },
+        el("span", { class: "nombre", text: k }), pista,
+        el("span", { class: "valor-fila" }, el("b", { text: String(s) }), dif ? el("span", { class: "dif", text: firmado(dif) }) : null));
+      const ver = () => burbuja(fila, k, s, r, e);
+      fila.addEventListener("pointerenter", ver);
+      fila.addEventListener("focus", ver);
+      fila.addEventListener("pointerleave", ocultarBurbuja);
+      fila.addEventListener("blur", ocultarBurbuja);
+      return fila;
+    });
+    const contenedor = $("#filas");
+    contenedor.setAttribute("role", "list");
+    contenedor.replaceChildren(...filas);
+    const marcas = [];
+    for (let i = 0; i <= n; i++) {
+      const m = el("span", { text: String(i * paso) });
+      m.style.left = (100 * i) / n + "%";
+      if (i === n) m.style.transform = "translateX(-100%)";
+      marcas.push(m);
+    }
+    $("#marcas").replaceChildren(...marcas);
+  }
+  function burbuja(fila, k, s, r, e) {
+    const b = $("#burbuja");
+    const linea = (txt, val) => el("span", { class: "linea-b" }, el("span", { text: txt }), el("strong", { text: val }));
+    b.replaceChildren(el("b", { text: NOMBRE[k] || k }), linea("Con este algoritmo", String(s)), linea("Resultado real", String(r)),
+      linea("Reparto exacto", fmt(e, 1)), linea("Votos", pct(VOTOS[k] / V)));
+    b.hidden = false;
+    const g = $("#grafico");
+    const izq = Math.min(Math.max(8, fila.offsetLeft + 90), g.clientWidth - b.offsetWidth - 8);
+    let arriba = fila.offsetTop - b.offsetHeight - 6;
+    if (arriba < 0) arriba = fila.offsetTop + fila.offsetHeight + 6;
+    b.style.left = izq + "px";
+    b.style.top = arriba + "px";
+  }
+  function ocultarBurbuja() { $("#burbuja").hidden = true; }
+
+  /* ---------- tabla completa ---------- */
+  function pintarTabla(sim) {
+    const cab = el("thead", null, el("tr", null, ...["Partido", "Votos", "% votos", "Exacto", "Real", "Con este algoritmo", "Diferencia"].map((t) => el("th", { scope: "col", text: t }))));
+    const cuerpo = el("tbody");
+    for (const k of ORDEN) {
+      const r = REALES[k] || 0, s = sim.total[k] || 0, d = s - r;
+      cuerpo.append(el("tr", null, el("td", { text: k, title: NOMBRE[k] || k }), el("td", { text: fmt(VOTOS[k]) }), el("td", { text: pct(VOTOS[k] / V) }),
+        el("td", { text: fmt((TOTAL * VOTOS[k]) / V, 1) }), el("td", { text: String(r) }), el("td", { text: String(s) }),
+        el("td", { class: d > 0 ? "mas" : d < 0 ? "menos" : "", text: d ? firmado(d) : "" })));
+    }
+    $("#tabla").replaceChildren(cab, cuerpo);
+  }
+
+  /* ---------- mayorías ---------- */
+  function pintarMayorias(sim) {
+    const con = ORDEN.filter((k) => (sim.total[k] || 0) > 0).sort((a, b) => sim.total[b] - sim.total[a] || VOTOS[b] - VOTOS[a]);
+    $("#socios").replaceChildren(...con.map((k) => {
+      const cb = el("input", { type: "checkbox", id: "socio-" + k.replace(/[^A-Za-z0-9]/g, ""), checked: estado.coalicion.has(k) });
+      cb.addEventListener("change", () => {
+        if (cb.checked) estado.coalicion.add(k); else estado.coalicion.delete(k);
+        estado.preset = null;
+        pintarMayorias(ultimo);
+      });
+      return el("label", { class: "socio" }, cb, el("span", { text: k }), el("span", { class: "n", text: String(sim.total[k]) }));
+    }));
+    const sel = [...estado.coalicion];
+    const suma = sel.reduce((s, k) => s + (sim.total[k] || 0), 0);
+    const sumaReal = sel.reduce((s, k) => s + (REALES[k] || 0), 0);
+    const relleno = el("div", { class: "relleno" });
+    relleno.style.width = (100 * suma) / TOTAL + "%";
+    const umbral = el("div", { class: "umbral" }, el("span", { text: String(MAYORIA) }));
+    umbral.style.left = `calc(${(100 * MAYORIA) / TOTAL}% - 1px)`;
+    $("#medidor").replaceChildren(umbral, el("div", { class: "medidor", role: "meter", "aria-valuemin": "0", "aria-valuemax": String(TOTAL), "aria-valuenow": String(suma), "aria-label": "Escaños de los partidos marcados" }, relleno));
+    const est = $("#estado-mayoria");
+    if (!sel.length) {
+      est.className = "estado no"; est.textContent = "Marca partidos para sumar sus escaños";
+    } else if (suma >= MAYORIA) {
+      est.className = "estado si"; est.textContent = `✓ Mayoría absoluta: suman ${suma}`;
+    } else {
+      est.className = "estado no"; est.textContent = `✕ No llegan: suman ${suma}; faltan ${MAYORIA - suma}`;
+    }
+    const sinEscano = sel.filter((k) => !(sim.total[k] > 0));
+    $("#nota-mayoria").textContent = sel.length
+      ? `Con el resultado real, los mismos partidos sumaban ${sumaReal}.` + (sinEscano.length ? ` Sin escaño con este algoritmo: ${sinEscano.join(", ")}.` : "")
+      : "";
+    for (const b of document.querySelectorAll("#atajos button")) b.setAttribute("aria-pressed", String(b.dataset.preset === String(estado.preset)));
+  }
+
+  /* ---------- hoja de reparto ---------- */
+  function pintarEscrutinio(sim) {
+    const sel = $("#distrito");
+    const nombres = sim.distritos.map((d) => d.nombre).sort((a, b) => a.localeCompare(b, "es"));
+    if (!nombres.includes(estado.distrito[estado.modo])) estado.distrito[estado.modo] = nombres[0];
+    if (sel.dataset.modo !== estado.modo) {
+      sel.replaceChildren(...nombres.map((n) => el("option", { value: n, text: n })));
+      sel.dataset.modo = estado.modo;
+    }
+    sel.value = estado.distrito[estado.modo];
+    const d = sim.distritos.find((x) => x.nombre === sel.value);
+    const umbral = Math.ceil((estado.barrera * d.validos) / 1000);
+    $("#distrito-info").textContent = `${d.M} ${d.M === 1 ? "escaño" : "escaños"} · ${fmt(d.validos)} votos válidos · ` +
+      (estado.barrera ? `barrera del ${barreraTexto(estado.barrera)}: ${fmt(umbral)} votos` : "sin barrera");
+
+    const dentro = d.cands.filter((c) => c.entra), fuera = d.cands.filter((c) => !c.entra);
+    const motivo = (c) => {
+      if (!c.superaVallaNacional && !c.superaBarreraLocal) return "No supera la valla nacional ni la barrera local";
+      if (!c.superaVallaNacional) return "No cumple la valla nacional (5 % y 7 escaños)";
+      if (!c.superaBarreraLocal) return `No llega a la barrera local del ${barreraTexto(estado.barrera)}`;
+      return "";
+    };
+    const fila = (c, conEscanos) => el("tr", conEscanos ? null : { class: "no-entra" }, el("td", { text: c.clave, title: (D.partidos[c.clave] || {}).nombre || NOMBRE[c.clave] || c.clave }),
+      el("td", { text: fmt(c.votos) }), el("td", { text: pct(c.votos / d.validos) }),
+      conEscanos ? el("td", { text: String(d.escanos[c.clave] || 0) }) : el("td", { text: motivo(c) }),
+      conEscanos ? el("td", { text: String(d.reales[c.clave] || 0) }) : null);
+    $("#tabla-candidaturas").replaceChildren(
+      el("thead", null, el("tr", null, ...["Candidatura", "Votos", "% válidos", "Escaños", "Real"].map((t) => el("th", { scope: "col", text: t })))),
+      el("tbody", null, ...dentro.map((c) => fila(c, true))));
+    const det = $("#fuera-barrera");
+    det.hidden = !fuera.length;
+    if (fuera.length) {
+      det.querySelector("summary").textContent = `${fuera.length} ${fuera.length === 1 ? "candidatura fuera" : "candidaturas fuera"} del reparto`;
+      $("#tabla-fuera").replaceChildren(el("thead", null, el("tr", null, ...["Candidatura", "Votos", "% válidos", "Motivo"].map((t) => el("th", { scope: "col", text: t })))),
+        el("tbody", null, ...fuera.map((c) => fila(c, false))));
+    }
+
+    const traza = $("#traza"), nota = $("#nota-traza"), resumen = $("#resumen-reparto");
+    $("#titulo-traza").textContent = `El algoritmo: ${FORMULA[estado.formula]}`;
+    traza.replaceChildren(); nota.textContent = ""; resumen.replaceChildren();
+    const realTxt = Object.entries(d.reales).sort((a, b) => b[1] - a[1]).map(([k, e]) => `${k} ${e}`).join(", ");
+    if (!dentro.length) { nota.textContent = "Ninguna candidatura supera la barrera: los escaños quedan vacíos."; return; }
+
+    if (estado.formula === "dhondt" || estado.formula === "sainte_lague") trazaDivisores(d, dentro, traza, nota, resumen);
+    else if (estado.formula === "mayoritaria") {
+      const g = d.ganador, segundo = dentro[1];
+      resumen.append("Candidatura más votada: ", el("strong", { text: g.clave }), `, con ${fmt(g.votos)} votos (${pct(g.votos / d.validos)}). Se lleva ${d.M === 1 ? "el escaño" : `los ${d.M} escaños`}.` +
+        (segundo ? ` La segunda, ${segundo.clave}, con el ${pct(segundo.votos / d.validos)}, se queda sin ninguno.` : ""));
+      if (d.empate) resumen.append(" Empate en la primera posición: para el resultado legal peruano se requiere sorteo; el reparto dibujado es provisional.");
+    } else trazaCuota(d, traza, nota, resumen);
+    const donde = estado.modo === "base" ? `en esta ${N.base.singular}` : `(suma de sus ${N.base.plural})`;
+    resumen.append(el("br"), `Resultado real ${donde}: ${realTxt || "ningún escaño"}.`);
+  }
+
+  function trazaDivisores(d, dentro, traza, nota, resumen) {
+    const div = estado.formula === "dhondt" ? (k) => k + 1 : (k) => 2 * k + 1;
+    const ganadores = new Map(d.cocientes.filter((q) => q.orden).map((q) => [q.clave + "|" + q.n, q.orden]));
+    const sig = d.siguiente ? d.siguiente.clave + "|" + d.siguiente.n : null;
+    if (d.M <= 70) {
+      nota.textContent = `Cocientes redondeados a la unidad. En rojo, los ${d.M} más altos, con el número del escaño que obtienen; recuadrado, el primero que se queda fuera.`;
+      const cab = el("tr", null, el("th", { scope: "col", text: "Candidatura" }), ...Array.from({ length: d.M }, (_, k) => el("th", { scope: "col", text: "÷" + div(k) })), el("th", { scope: "col", text: "Escaños" }));
+      const filas = dentro.map((c) => el("tr", null, el("td", { text: c.clave }),
+        ...Array.from({ length: d.M }, (_, k) => {
+          const orden = ganadores.get(c.clave + "|" + (k + 1));
+          const clase = orden ? "gana" : sig === c.clave + "|" + (k + 1) ? "fuera" : "";
+          return el("td", clase ? { class: clase } : null, fmt(c.votos / div(k)), orden ? el("sup", { text: String(orden) }) : null);
+        }),
+        el("td", { text: String(d.escanos[c.clave] || 0) })));
+      traza.append(el("table", { class: "matriz" }, el("thead", null, cab), el("tbody", null, ...filas)));
+    } else {
+      nota.textContent = `Con ${d.M} escaños la tabla de cocientes es demasiado grande: aquí están los diez últimos escaños y los cinco primeros cocientes que se quedan fuera.`;
+      const tabla = (titulo, qs, conOrden) => el("table", { class: "matriz" },
+        el("thead", null, el("tr", null, ...[titulo, "Candidatura", "Cálculo", "Cociente"].map((t) => el("th", { scope: "col", text: t })))),
+        el("tbody", null, ...qs.map((q, i) => el("tr", null, el("td", { text: conOrden ? String(q.orden) + ".º" : String(i + 1) + ".º fuera" }),
+          el("td", { text: q.clave }), el("td", { text: `${fmt(q.votos)} ÷ ${q.div}` }), el("td", { text: fmt(q.votos / q.div) })))));
+      traza.append(tabla("Escaño", d.cocientes.slice(Math.max(0, d.M - 10), d.M), true), el("br"), tabla("Orden", d.cocientes.slice(d.M, d.M + 5), false));
+    }
+    const u = d.ultimo, s = d.siguiente;
+    resumen.append(`Último escaño (el ${d.M}.º): `, el("strong", { text: u.clave }), `, con ${fmt(u.votos)} ÷ ${u.div} = ${fmt(u.votos / u.div)}.`);
+    if (s) {
+      resumen.append(` Primer cociente que se queda fuera: `, el("strong", { text: s.clave }), `, con ${fmt(s.votos)} ÷ ${s.div} = ${fmt(s.votos / s.div)}.`);
+      if (s.clave !== u.clave) {
+        const faltan = Math.floor((u.votos * s.div) / u.div) - s.votos + 1;
+        resumen.append(` A ${s.clave} le faltaron ${fmt(faltan)} votos para quedarse con ese escaño.`);
+      }
+      if (d.empate) resumen.append(" Hay empate exacto en el cociente límite. La ley peruana prevé un sorteo; este resultado es provisional y el simulador usa un desempate reproducible.");
+    }
+  }
+
+  function trazaCuota(d, traza, nota, resumen) {
+    const hare = estado.formula === "hare";
+    const cuota = d.cuota.num / d.cuota.den;
+    nota.textContent = hare
+      ? `Cuota de Hare = ${fmt(d.V)} votos ÷ ${d.M} escaños = ${fmt(cuota, 2)} votos.`
+      : `Cuota de Droop = parte entera de ${fmt(d.V)} ÷ ${d.M + 1}, que es ${fmt(Math.floor(d.V / (d.M + 1)))}, más 1 = ${fmt(cuota)} votos.`;
+    const cab = el("tr", null, ...["Candidatura", "Votos", "Votos ÷ cuota", "Por cuota", "Resto", "Por resto", "Escaños"].map((t) => el("th", { scope: "col", text: t })));
+    const filas = d.filas.map((f) => {
+      const resto = hare ? f.resto / d.M : f.resto;
+      return el("tr", null, el("td", { text: f.clave }), el("td", { text: fmt(f.votos) }), el("td", { text: fmt(f.votos / cuota, 2) }),
+        el("td", { text: String(f.enteros) }), el("td", { text: fmt(resto, hare ? 2 : 0) }),
+        el("td", f.extra ? { class: "gana" } : null, f.extra ? "+1" : "", f.extra ? el("sup", { text: String(f.ordenResto) }) : null),
+        el("td", { text: String(f.enteros + f.extra) }));
+    });
+    traza.append(el("table", { class: "matriz" }, el("thead", null, cab), el("tbody", null, ...filas)));
+    resumen.append(`Por cuotas enteras se reparten ${d.M - d.falta} escaños; ${d.falta === 1 ? "el que sobra va" : `los ${d.falta} que sobran van`} a los restos más altos, numerados en rojo por orden.`);
+    if (d.empate) resumen.append(" Hay empate entre restos; para mantener reproducible este escenario, se desempata por votos totales y luego por sigla.");
+  }
+
+  /* ---------- conjunto ---------- */
+  function render() {
+    const sim = A.simular(D, estado.modo, estado.formula, estado.barrera, C.pais, estado.vallaPeruana);
+    ultimo = sim;
+    const ix = A.indices(D, sim.total);
+    pintarPseudo(sim);
+    pintarCifras(sim, ix);
+    pintarValla(sim);
+    pintarGrafico(sim);
+    pintarTabla(sim);
+    pintarMayorias(sim);
+    pintarEscrutinio(sim);
+  }
+
+  function sincronizarMandos() {
+    document.getElementById("modo-" + estado.modo).checked = true;
+    document.getElementById("formula-" + estado.formula).checked = true;
+    $("#valla-peru").checked = estado.vallaPeruana;
+    $("#barrera").value = String(estado.barrera / 10);
+    $("#barrera-valor").textContent = barreraTexto(estado.barrera);
+  }
+
+  pintarTextos();
+  pintarComprobacion();
+  for (const r of document.querySelectorAll('input[name="formula"]')) r.addEventListener("change", () => { estado.formula = r.value; render(); });
+  $("#valla-peru").addEventListener("change", (e) => { estado.vallaPeruana = e.target.checked; render(); });
+  $("#barrera").addEventListener("input", (e) => {
+    estado.barrera = Math.round(Number(e.target.value) * 10);
+    $("#barrera-valor").textContent = barreraTexto(estado.barrera);
+    render();
+  });
+  $("#boton-real").addEventListener("click", () => { Object.assign(estado, REAL); sincronizarMandos(); render(); });
+  $("#distrito").addEventListener("change", (e) => { estado.distrito[estado.modo] = e.target.value; pintarEscrutinio(ultimo); });
+
+  sincronizarMandos();
+  render();
+})();
+</script>
+
+
+</body></html>
